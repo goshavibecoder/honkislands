@@ -24,3 +24,23 @@
 /* Game-wide tap behavior also covers empty space between controls. */
 html,body,#map,#world,#transition,#error{touch-action:manipulation;overscroll-behavior:none}
 #map,#world{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* Winter palette follows the painted details and original island hit areas. */
+.winter-palette{position:absolute;width:0;height:0;overflow:hidden}
+.island img{filter:url(#island-frost)}
+.island:hover img,.island:focus-visible img{filter:url(#island-frost) drop-shadow(0 4px 9px #dbf7ff)}
+#sky,.map-backdrop{filter:saturate(.78) hue-rotate(6deg)}
+.map-backdrop{mask-image:linear-gradient(to bottom,transparent,#000 6%,#000 94%,transparent)}
+#map::before,#map::after{
+ content:"";position:absolute;inset:0;z-index:12;pointer-events:none;
+ background-image:radial-gradient(circle at 27px 38px,#fff 1.4px,transparent 2px),
+  radial-gradient(circle at 111px 91px,#f7fcff 1px,transparent 1.7px),
+  radial-gradient(circle at 64px 155px,#fff 1.9px,transparent 2.6px),
+  radial-gradient(circle at 169px 24px,#fff 1px,transparent 1.6px);
+ background-size:197px 181px;opacity:.72;
+ animation:map-snow-near 8s linear infinite;
+}
+#map::before{z-index:1;background-size:283px 239px;opacity:.5;animation:map-snow-far 16s linear infinite}
+@keyframes map-snow-near{to{background-position:197px 362px}}
+@keyframes map-snow-far{to{background-position:0 239px}}
+@media(prefers-reduced-motion:reduce){#map::before,#map::after{animation:none}}
