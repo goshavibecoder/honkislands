@@ -1,4 +1,4 @@
-import {prepareWinter} from './winter-world.js?v=181';
+import {prepareWinter} from './winter-world.js?v=184';
 import {replaceWorldOriginalHonks} from './original-honk-world.js?v=176';
 import {loadArenaOriginalHonk} from './arena-original-honk.js?v=172';
 import {prepareHonkNews} from './honk-news.js?v=180';

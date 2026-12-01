@@ -22,3 +22,12 @@ html,body,#map,#world,#transition,#error{touch-action:manipulation;overscroll-be
 
 #map-snow{position:absolute;inset:0;width:100%;height:100%;z-index:12;pointer-events:none}
 @media (orientation:portrait){#sky{background-position:45% center}}
+
+#music-toggle{
+ position:fixed;z-index:24;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));
+ width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:1px solid #fff;
+ color:#254763;background:#f3faffed;box-shadow:0 2px 9px #203c5829;touch-action:manipulation;
+}
+#world:not([hidden])~#music-toggle{top:calc(max(20px,env(safe-area-inset-top)) + 58px);left:max(20px,env(safe-area-inset-left))}
+#music-toggle svg{width:22px;height:22px;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+#music-toggle[aria-pressed="false"] .sound-on,#music-toggle[aria-pressed="true"] .sound-off{display:none}

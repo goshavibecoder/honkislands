@@ -4,7 +4,7 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
  <meta name="theme-color" content="#91adc6"><meta name="description" content="Explore six floating islands in Clownworld. Choose an island and step into its 3D world.">
  <title>Clownworld</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='54' font-size='54'%3E🌈%3C/text%3E%3C/svg%3E">
- <link rel="preload" as="image" href="./assets/winter-sky-v182.webp"><link rel="stylesheet" href="./style.css?v=183"><link rel="stylesheet" href="./island-labels.css?v=113"><link rel="stylesheet" href="./circus-controls.css?v=28"><link rel="stylesheet" href="./entry-intro.css?v=183">
+ <link rel="preload" as="image" href="./assets/winter-sky-v182.webp"><link rel="stylesheet" href="./style.css?v=184"><link rel="stylesheet" href="./island-labels.css?v=113"><link rel="stylesheet" href="./circus-controls.css?v=28"><link rel="stylesheet" href="./entry-intro.css?v=183">
  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script>
 </head>
 <body>
@@ -38,6 +38,10 @@
   <p id="hint" class="glass">Move on the left · Swipe to look around</p>
   <div class="reticle" aria-hidden="true"></div>
  </section>
+ <audio id="holiday-carol" src="./assets/jingle-bells-v184.mp3" preload="none" loop playsinline></audio>
+ <button id="music-toggle" type="button" aria-label="Christmas music" aria-pressed="false" title="Play Christmas music">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="sound-on" d="M15 8a5.6 5.6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m16 9 5 6m0-6-5 6"/></svg>
+ </button>
  <div id="transition" aria-hidden="true"><div class="cloud-slab" style="--row:0"></div><div class="cloud-slab" style="--row:1"></div><div class="cloud-slab" style="--row:2"></div><div class="cloud-slab" style="--row:3"></div><div class="cloud-slab" style="--row:4"></div><div class="cloud-slab" style="--row:5"></div><div id="loading" role="status"><span class="spinner"></span><p id="load-label">Flying to the island…</p><div class="progress-track"><div id="progress"></div></div></div></div>
  <div id="error" class="error-card glass" hidden><p id="error-message"></p><button id="retry" class="glass">Try again</button><button id="error-back">Back to map</button></div>
  <link rel="stylesheet" href="./gallery-lift.css?v=36">
@@ -50,8 +54,9 @@
  <link rel="stylesheet" href="./castle-greeting.css?v=123">
  <link rel="stylesheet" href="./desktop-controls.css?v=145">
  <link rel="stylesheet" href="./mafia-encounter.css?v=134">
- <script type="module" src="./map-weather.js?v=182"></script>
- <script type="module" src="./app.js?v=183"></script>
+ <script type="module" src="./holiday-music.js?v=184"></script>
+ <script type="module" src="./map-weather.js?v=184"></script>
+ <script type="module" src="./app.js?v=184"></script>
  <script type="module" src="./island-labels.js?v=113"></script>
 </body></html>
 

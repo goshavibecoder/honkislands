@@ -40,13 +40,13 @@ function resize() {
   const scale=Math.min(devicePixelRatio || 1,1.5);
   canvas.width=Math.round(width*scale); canvas.height=Math.round(height*scale);
   ctx.setTransform(scale,0,0,scale,0,0);
-  const count=Math.max(46,Math.min(290,Math.round(width*height/4600)));
+  const count=Math.max(100,Math.min(640,Math.round(width*height/2100)));
   flakes=Array.from({length:count},()=>{
-    const depth=Math.random()**1.65;
+    const depth=Math.random()**1.45;
     return {
       x:Math.random()*(width+40)-20, y:Math.random()*(height+32)-16,
-      size:1.7+depth*10, speed:23+depth*69, phase:Math.random()*Math.PI*2,
-      alpha:.43+.5*depth, crystal:depth>.71 && Math.random()<.57
+      size:2.3+depth*11, speed:34+depth*92, phase:Math.random()*Math.PI*2,
+      alpha:.50+.45*depth, crystal:depth>.71 && Math.random()<.57
     };
   });
   paint(0);
@@ -55,7 +55,7 @@ function resize() {
 function paint(dt) {
   elapsed+=dt;
   ctx.clearRect(0,0,width,height);
-  const gust=12*Math.sin(elapsed*.31)+6*Math.sin(elapsed*.83);
+  const gust=19*Math.sin(elapsed*.31)+9*Math.sin(elapsed*.83);
   for (const flake of flakes) {
     flake.y+=dt*flake.speed;
     flake.x+=dt*(flake.speed*.31+gust+8*Math.sin(elapsed*.9+flake.phase));

@@ -154,11 +154,11 @@ function starGeometry(radius) {
 
 function snowfall(profile) {
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const count=matchMedia('(pointer:coarse)').matches ? 1000 : 1900;
+  const count=matchMedia('(pointer:coarse)').matches ? 2200 : 4200;
   const random=seeded(1997), positions=[], speeds=[];
   for(let i=0;i<count;i++) {
     positions.push((random()-.5)*2*profile.extent, random()*profile.ceiling, (random()-.5)*2*profile.extent);
-    speeds.push(.52+random()*.7);
+    speeds.push(.75+random()*.91);
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -175,12 +175,12 @@ function snowfall(profile) {
       void main(){
         vec3 p=position;
         p.y=mod(p.y-t*speed,height)-.2;
-        p.x+=.45*sin(p.z+t*.39)+.22*sin(p.y*.48+t*.31);
+        p.x+=.70*sin(p.z*.65+t*.52)+.35*sin(p.y*.48+t*.39);
         p.z+=.18*sin(p.x*.65+t*.37);
         vec4 mv=modelViewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
-        gl_PointSize=clamp(viewport*(.011+.008*speed)/max(.45,-mv.z),1.,6.);
-        opacity=.84*smoothstep(.28,1.45,-mv.z)*smoothstep(-.18,.18,p.y);
+        gl_PointSize=clamp(viewport*(.014+.009*speed)/max(.45,-mv.z),1.2,7.);
+        opacity=.91*smoothstep(.28,1.45,-mv.z)*smoothstep(-.18,.18,p.y);
         if(p.x>room.x && p.x<room.z && p.z>room.y && p.z<room.w && p.y<roof) opacity=0.;
       }`,
     fragmentShader:`
