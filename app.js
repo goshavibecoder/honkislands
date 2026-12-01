@@ -1,6 +1,6 @@
 import {mountTouchViewport} from './touch-viewport.js?v=73';
 mountTouchViewport(document);
-import {mountEntryIntro} from './entry-intro.js?v=30';
+import {mountEntryIntro} from './entry-intro.js?v=183';
 const $=id=>document.getElementById(id),map=$('map'),world=$('world'),transition=$('transition');
 let viewer,activeWorld=null,busy=false,lastButton=null,epoch=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -9,7 +9,7 @@ async function cover(){transition.className='active';transition.setAttribute('ar
 async function reveal(){transition.classList.add('depart');await wait(reduced?220:1000);transition.className='';transition.setAttribute('aria-hidden','true')}
 function progress(value,label){$('progress').style.width=`${Math.round(value*100)}%`;$('load-label').textContent=label||'Flying to the island…'}
 async function enter(slug,button){if(busy)return;entryIntro?.finish();busy=true;lastButton=button||lastButton;activeWorld=slug;const current=++epoch;$('error').hidden=true;progress(0);const curtain=cover();try{
- const module=await import('./viewer.js?v=181');viewer??=new module.IslandViewer($('viewport'));viewer.onBalloonTravel=flyByBalloon;viewer.onWardrobeKnockout=enterMafiaRoom;await curtain;
+ const module=await import('./viewer.js?v=182');viewer??=new module.IslandViewer($('viewport'));viewer.onBalloonTravel=flyByBalloon;viewer.onWardrobeKnockout=enterMafiaRoom;await curtain;
  world.hidden=false;map.hidden=true;world.classList.remove('overview');$('walk').setAttribute('aria-pressed','true');$('orbit').setAttribute('aria-pressed','false');
  await viewer.open(slug,progress);if(current!==epoch)return;
  viewer.setActive(true);history.replaceState(null,'',`#${slug}`);await reveal();busy=false;$('viewport').focus({preventScroll:true});showHint();
@@ -41,7 +41,7 @@ async function enterMafiaRoom(){
  if(started)$('viewport').focus({preventScroll:true});
  return started;
 }
-async function back(){if(busy)return;busy=true;++epoch;$('error').hidden=true;progress(1,'Returning to the map…');await cover();viewer?.setActive(false);world.hidden=true;map.hidden=false;history.replaceState(null,'',location.pathname);await reveal();busy=false;lastButton?.focus({preventScroll:true})}
+async function back(){if(busy)return;busy=true;++epoch;$('error').hidden=true;progress(1,'Returning to the map…');await cover();viewer?.setActive(false);world.hidden=true;map.hidden=false;history.replaceState(null,'',location.pathname);await reveal();entryIntro=mountEntryIntro(introOptions);busy=false;lastButton?.focus({preventScroll:true})}
 document.querySelectorAll('[data-world]').forEach(b=>b.addEventListener('click',()=>enter(b.dataset.world,b)));
 $('back').addEventListener('click',back);$('error-back').addEventListener('click',back);$('retry').addEventListener('click',()=>enter(activeWorld));
 function mode(name){viewer?.setMode(name);world.classList.toggle('overview',name==='orbit');$('walk').setAttribute('aria-pressed',name==='walk');$('orbit').setAttribute('aria-pressed',name==='orbit');showHint(name==='orbit')}
@@ -55,5 +55,6 @@ window.addEventListener('pagehide',()=>viewer?.setActive(false,{suspend:true}));
 
 
 
-const entryIntro=mountEntryIntro({audioUrl:'./assets/honk-entry-sound-v29.mp3'});
+const introOptions={audioUrl:'./assets/honk-entry-sound-v29.mp3'};
+let entryIntro=mountEntryIntro(introOptions);
 

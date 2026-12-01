@@ -21,48 +21,50 @@ float fbm(vec3 p) {
  for(int i=0;i<5;i++){n+=a*noise3(p);p=p*2.03+vec3(7.13,3.71,9.37);a*=.49;}
  return n;
 }
-vec3 rainbowColor(float t){
- // Pastel colors matched to the supplied rainbow-3 illustration.
- float p=clamp(t,0.,1.)*6.;
- vec3 a,b;
- if(p<1.){a=vec3(.73,.61,.97);b=vec3(.40,.69,1.);}
- else if(p<2.){a=vec3(.40,.69,1.);b=vec3(.38,.87,.95);}
- else if(p<3.){a=vec3(.38,.87,.95);b=vec3(.64,.92,.72);}
- else if(p<4.){a=vec3(.64,.92,.72);b=vec3(1.,.93,.62);}
- else if(p<5.){a=vec3(1.,.93,.62);b=vec3(1.,.78,.65);}
- else{a=vec3(1.,.78,.65);b=vec3(1.,.65,.79);}
- return mix(a,b,smoothstep(0.,1.,fract(min(p,5.9999))));
+// Sampling along a unit circle keeps the mountain range continuous at north.
+float ridge(vec2 az,float frequency,float seed){
+ vec3 p=vec3(az*frequency,seed);
+ float broad=noise3(p),crags=1.-abs(2.*noise3(p*2.7)-1.);
+ return .64*broad+.23*crags+.13*noise3(p*8.1);
 }
+
 vec3 skyColor(vec3 direction) {
- vec3 d=normalize(direction),sun=normalize(vec3(-.60,.32,-.74));
- float y=d.y,sunDot=max(0.,dot(d,sun));
- vec3 col=mix(vec3(.55,.78,1.),vec3(.065,.40,1.),smoothstep(-.04,.87,y));
- col=mix(col,vec3(1.,.78,.70),pow(sunDot,7.)*.24);
- col+=vec3(.12,.09,.045)*pow(sunDot,40.);
- float disk=smoothstep(.9991,.99965,sunDot)*smoothstep(-.02,.08,y);
- col=mix(col,vec3(1.,.97,.85),disk*.9);
- // Rounded cloud towers at different depths and sizes, all around the viewer.
- vec3 p=d*4.6+vec3(17.4,8.1,-6.8);
- float mass=fbm(p),detail=fbm(d*12.7+vec3(-5.1,31.6,12.3));
- float layer=mass*.78+detail*.22;
- float sea=1.-smoothstep(-.42,.07,y);
- float coverage=smoothstep(.49-sea*.16,.64-sea*.13,layer);
- coverage=mix(coverage,1.,sea*.48);
- float shade=clamp((fbm(p+sun*.25)-mass)*4.5+.63,.1,1.);
- vec3 shadow=mix(vec3(.59,.68,.91),vec3(.94,.68,.80),pow(sunDot,5.)*.48);
- vec3 lit=mix(vec3(.98,.99,1.),vec3(1.,.89,.80),pow(sunDot,6.)*.55);
- vec3 cloud=mix(shadow,lit,shade);
- cloud=mix(cloud,vec3(.95,.96,1.),(1.-smoothstep(-.95,-.45,y))*.35);
- col=mix(col,cloud,coverage*.96);
- // A single rainbow occupies one direction, rather than repeating on every face.
- vec3 bowAxis=normalize(vec3(.18,.10,.98));
- float angle=acos(clamp(dot(d,bowAxis),-1.,1.));
- float band=(angle-.71)/.16;
- float bowMask=smoothstep(-.22,.18,band)*(1.-smoothstep(.82,1.22,band));
- bowMask*=smoothstep(.005,.15,y)*.72;
- vec3 rainbow=rainbowColor(band);
- col=mix(col,rainbow,bowMask);
- return clamp(col,0.,1.);
+ vec3 d=normalize(direction);
+ float y=d.y;
+ vec2 az=d.xz/max(length(d.xz),.0001);
+ vec3 sun=normalize(vec3(-.49,.28,1.));
+ float alignment=max(0.,dot(d,sun));
+ vec3 zenith=vec3(.30,.46,.65),horizon=vec3(.83,.89,.94);
+ vec3 sky=mix(horizon,zenith,smoothstep(-.04,.82,y));
+ // Flatten the cloud noise vertically to form long bands of snow cloud.
+ vec3 air=d*vec3(3.2,7.8,3.2)+vec3(11.9,4.7,21.5);
+ float broad=fbm(air),wisps=fbm(air*2.8+vec3(8.,3.,17.));
+ float cloud=smoothstep(.37,.70,broad*.82+wisps*.18);
+ float light=clamp(.57+3.5*(fbm(air+sun*.32)-broad),.05,1.);
+ vec3 bank=mix(vec3(.46,.56,.71),vec3(.89,.93,.97),light);
+ sky=mix(sky,bank,cloud*.93);
+ // A low, diffuse winter sun is dimmed by thicker cloud cover.
+ sky=mix(sky,vec3(1.,.92,.82),pow(alignment,18.)*(.54-.31*cloud));
+ sky=mix(sky,vec3(1.,.97,.89),(.68-.45*cloud)*smoothstep(.9982,.99945,alignment));
+
+ float farHeight=-.065+.205*ridge(az,3.5,17.);
+ float crest=-.135+.225*ridge(az,4.2,4.2);
+ vec2 tangent=vec2(-az.y,az.x);
+ float depth=clamp(crest-y,0.,.36);
+ vec2 face=az+tangent*depth*(.38+.35*noise3(vec3(az*9.,4.)));
+ float slope=(ridge(face+tangent*.007,4.2,4.2)-ridge(face,4.2,4.2))*19.;
+ vec3 distant=mix(vec3(.64,.74,.85),vec3(.86,.91,.96),smoothstep(farHeight-.075,farHeight,y));
+ sky=mix(sky,distant,1.-smoothstep(farHeight-.0015,farHeight+.0015,y));
+ // Snow settles in hollows between the rock faces below each ridge.
+ float rock=fbm(vec3(face*60.,y*29.));
+ float snow=smoothstep(.11,.87,.44+slope*.35+(rock-.42)*1.35+.24*exp(-14.*depth));
+ vec3 mountain=mix(vec3(.48,.59,.72),vec3(.89,.94,.98),snow);
+ sky=mix(sky,mountain,1.-smoothstep(crest-.0015,crest+.0015,y));
+
+ // A sea of mist lies below the floating islands, softening the lower slopes.
+ float sea=1.-smoothstep(-.19,-.055+.10*(wisps-.5),y);
+ vec3 mist=mix(vec3(.66,.76,.87),vec3(.94,.96,.99),smoothstep(.34,.68,fbm(d*6.8+vec3(3.,15.,7.))));
+ return mix(sky,mist,sea);
 }
 void main(){
  vec3 col=skyColor(vSkyDirection);

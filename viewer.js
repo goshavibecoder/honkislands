@@ -46,7 +46,7 @@ import {mountGalleryLift} from './gallery-lift.js?v=72';
 import {prepareIslandTransport} from './island-transport-world.js?v=180';
 import {mountIslandTransport} from './island-transport.js?v=153';
 import {loadHonkKartHead} from './kart-driver.js?v=180';
-import { createPanoramicSky } from './sky360.js?v=5';
+import { createPanoramicSky } from './sky360.js?v=182';
 const DOWN=new THREE.Vector3(0,-1,0),UP=new THREE.Vector3(0,1,0),clamp=THREE.MathUtils.clamp;
 const loadWorldConfig=createAssetCache(()=>fetchAssetJSON('./worlds.json?v=7'));
 export class IslandViewer {

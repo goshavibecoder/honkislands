@@ -1,18 +1,22 @@
-/* The map is visible and interactive from the first paint. */
-#entry-intro{position:fixed;inset:0;z-index:25;pointer-events:none!important;overflow:hidden;background:none;--clown-size:clamp(140px,28vmin,240px);--travel-x:max(0px,calc(100vw - var(--clown-size) - 12px));--travel-y:max(0px,calc(100svh - var(--clown-size) - 12px))}
+#entry-intro{position:fixed;inset:6px;z-index:25;pointer-events:none;overflow:hidden;--clown-size:clamp(140px,28vmin,240px)}
 #entry-intro *{pointer-events:none!important}
-#entry-intro .entry-stage{position:absolute;left:6px;top:6px;width:var(--clown-size);height:var(--clown-size);visibility:hidden;pointer-events:none!important}
-#entry-intro .entry-stage svg{display:block;width:100%!important;height:100%!important;fill:initial;stroke:none;stroke-width:initial;overflow:visible;pointer-events:none!important}
-#entry-intro.is-playing .entry-stage{visibility:visible;animation:honk-map-hops 6s ease-in-out both;will-change:transform}
+#entry-intro .entry-stage{position:absolute;inset:0 var(--clown-size) var(--clown-size) 0;visibility:hidden}
+#entry-intro .entry-actor{position:absolute;width:var(--clown-size);height:var(--clown-size);transform-origin:center bottom}
+#entry-intro .entry-actor svg{display:block;width:100%!important;height:100%!important;fill:initial;stroke:none;stroke-width:initial;overflow:visible}
+#entry-intro.is-playing .entry-stage{visibility:visible}
+#entry-intro.is-playing .entry-actor{animation:honk-map-hops 6s ease-in-out both}
+#entry-intro.is-paused .entry-actor{animation-play-state:paused}
 @keyframes honk-map-hops{
- 0%{transform:translate3d(0,var(--travel-y),0) scale(.75);opacity:0}
+ 0%{left:0;top:100%;transform:scale(.75);opacity:0}
  5%{opacity:1}
- 16%{transform:translate3d(calc(var(--travel-x)*.22),calc(var(--travel-y)*.16),0) scale(1)}
- 31%{transform:translate3d(calc(var(--travel-x)*.48),var(--travel-y),0) scale(.9)}
- 46%{transform:translate3d(calc(var(--travel-x)*.74),calc(var(--travel-y)*.08),0) scale(1)}
- 60%{transform:translate3d(var(--travel-x),calc(var(--travel-y)*.7),0) scale(.88)}
- 74%{transform:translate3d(calc(var(--travel-x)*.57),calc(var(--travel-y)*.28),0) scale(1)}
- 89%{transform:translate3d(calc(var(--travel-x)*.24),var(--travel-y),0) scale(.9);opacity:1}
- 100%{transform:translate3d(0,calc(var(--travel-y)*.5),0) scale(.7);opacity:0}
+ 16%{left:22%;top:16%;transform:scale(1)}
+ 31%{left:48%;top:100%;transform:scale(.9)}
+ 46%{left:74%;top:8%;transform:scale(1)}
+ 60%{left:100%;top:70%;transform:scale(.88)}
+ 74%{left:57%;top:28%;transform:scale(1)}
+ 89%{left:24%;top:100%;transform:scale(.9);opacity:1}
+ 100%{left:0;top:50%;transform:scale(.7);opacity:0}
 }
-@media(prefers-reduced-motion:reduce){#entry-intro.is-playing .entry-stage{animation:none;transform:translate3d(var(--travel-x),var(--travel-y),0);will-change:auto}}
+#entry-intro.is-still .entry-actor{animation:honk-map-rest 6s linear both;left:100%;top:100%}
+@keyframes honk-map-rest{from,to{opacity:1}}
+#entry-intro.is-paused.is-still .entry-actor{animation-play-state:paused}
