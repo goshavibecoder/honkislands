@@ -1,19 +1,24 @@
 import * as THREE from 'three';
-import {MafiaCombat,MAFIA_COVER,MAFIA_RULES,rayBox,coverBox} from './mafia-combat.js?v=144';
-import {createMafiaRoom} from './mafia-room.js?v=185';
-import {createMafiaAudio} from './mafia-audio.js?v=144';
+import {MafiaCombat,MAFIA_COVER,MAFIA_RULES,rayBox,coverBox} from './mafia-combat.js?v=186';
+import {createMafiaRoom} from './mafia-room.js?v=186';
+import {createMafiaAudio} from './mafia-audio.js?v=186';
 import {MAFIA_ENEMY_RULES} from './mafia-ai.js?v=144';
-import {capturePoseAt,captureLanding,captureCollisionPosition,MAFIA_CAPTURE} from './mafia-capture.js?v=136';
+import {capturePoseAt,MAFIA_CAPTURE} from './mafia-capture.js?v=186';
 import {mountKnockoutRecovery} from './knockout-recovery.js?v=105';
 
 const clamp=t=>Math.max(0,Math.min(1,t)),smooth=t=>{t=clamp(t);return t*t*(3-2*t)};
+const entranceSounds=[
+ [0,'knock'],[MAFIA_CAPTURE.door,'door'],
+ ...[1.80,2.02,2.22,2.42,2.64,2.97].map(t=>[t,'step']),
+ [MAFIA_CAPTURE.release,'dart'],[MAFIA_CAPTURE.impact,'sleep']
+];
 export function mountMafiaEncounter(viewer,{loadActor=()=>viewer.loadGroypActor(),makeRoom=createMafiaRoom,makeAudio=createMafiaAudio}={}){
  const host=document.getElementById('world'),ui=document.createElement('section');ui.className='mafia-ui';ui.hidden=true;ui.setAttribute('aria-label','Groyp mafia encounter');
- ui.innerHTML='<aside class="mafia-hud"><div class="mafia-kicker">SOMEWHERE BELOW THE CASTLE</div><h2>GROYP’S DEN</h2><div class="mafia-bars"><label>You <span class="mafia-player-bar"><i></i></span></label><label>GROYP <span class="mafia-enemy-bar"><i></i></span></label></div><p class="mafia-objective" role="status">Defeat Groyp. Move between cover.</p></aside><div class="mafia-crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="mafia-damage" aria-hidden="true"></div><div class="mafia-caption" role="status"></div><div class="mafia-ammo"><strong>30</strong><span>/ ∞</span><small>AMMO</small></div><button class="mafia-fire" type="button" aria-label="Fire AK-47">FIRE</button><button class="mafia-reload" type="button">RELOAD <kbd>R</kbd></button><button class="mafia-crouch" type="button" aria-pressed="false">COVER <kbd>C</kbd></button><div class="mafia-result" hidden><p>GROYP’S DEN</p><h2>You were outplayed.</h2><span>Watch his aim warning. Move or crouch behind a tall crate.</span><button class="mafia-retry" type="button">Try again</button></div><div class="mafia-bag" aria-hidden="true"><div class="mafia-bag-fabric"></div><div class="mafia-bag-seam"></div></div>';
+ ui.innerHTML='<aside class="mafia-hud"><div class="mafia-kicker">SOMEWHERE BELOW THE CASTLE</div><h2>GROYP’S DEN</h2><div class="mafia-bars"><label>You <span class="mafia-player-bar"><i></i></span></label><label>GROYP <span class="mafia-enemy-bar"><i></i></span></label></div><p class="mafia-objective" role="status">Defeat Groyp. Move between cover.</p></aside><div class="mafia-crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="mafia-damage" aria-hidden="true"></div><div class="mafia-caption" role="status"></div><div class="mafia-ammo"><strong>30</strong><span>/ ∞</span><small>AMMO</small></div><button class="mafia-fire" type="button" aria-label="Fire AK-47">FIRE</button><button class="mafia-reload" type="button">RELOAD <kbd>R</kbd></button><button class="mafia-crouch" type="button" aria-pressed="false">COVER <kbd>C</kbd></button><div class="mafia-result" hidden><p>GROYP’S DEN</p><h2>You were outplayed.</h2><span>Watch his aim warning. Move or crouch behind a tall crate.</span><button class="mafia-retry" type="button">Try again</button></div><div class="mafia-haze" aria-hidden="true"></div><div class="mafia-fade" aria-hidden="true"></div>';
  host.append(ui);
- const $=selector=>ui.querySelector(selector),fire=$('.mafia-fire'),reload=$('.mafia-reload'),crouch=$('.mafia-crouch'),retry=$('.mafia-retry'),bag=$('.mafia-bag'),caption=$('.mafia-caption'),objective=$('.mafia-objective'),result=$('.mafia-result'),playerBar=$('.mafia-player-bar i'),enemyBar=$('.mafia-enemy-bar i'),ammo=$('.mafia-ammo strong'),damage=$('.mafia-damage');
+ const $=selector=>ui.querySelector(selector),fire=$('.mafia-fire'),reload=$('.mafia-reload'),crouch=$('.mafia-crouch'),retry=$('.mafia-retry'),fade=$('.mafia-fade'),haze=$('.mafia-haze'),caption=$('.mafia-caption'),objective=$('.mafia-objective'),result=$('.mafia-result'),playerBar=$('.mafia-player-bar i'),enemyBar=$('.mafia-enemy-bar i'),ammo=$('.mafia-ammo strong'),damage=$('.mafia-damage');
  const model=new MafiaCombat(),ray=new THREE.Raycaster(),screen=new THREE.Vector2(),direction=new THREE.Vector3(),impact=new THREE.Vector3(),muzzle=new THREE.Vector3(),from=new THREE.Vector3();
- let room=null,saved=null,loading=false,disposed=false,epoch=0,held=false,firePointer=null,crouched=false,recoil=0,hurt=0,traceTime=0,enemyFlashTime=0,enemyKick=0,phase='',returning=false,step=0,caught=null,kickPlayed=false;
+ let room=null,saved=null,loading=false,disposed=false,epoch=0,held=false,firePointer=null,crouched=false,recoil=0,hurt=0,traceTime=0,enemyFlashTime=0,enemyKick=0,phase='',returning=false,caught=null;
  const audio=makeAudio(),recovery=mountKnockoutRecovery(viewer),fireInputs=new Set();
  // The wardrobe transfer is a timer callback. Unlock the den's audio on the
  // earlier real touch so iOS can also play Groyp's shots before the player fires.
@@ -27,11 +32,11 @@ export function mountMafiaEncounter(viewer,{loadActor=()=>viewer.loadGroypActor(
   }else audio.tone(kind);
  }
  function restorePose(){
-  if(!saved||returning)return;returning=true;const old=saved;viewer.camera.removeFromParent();if(old.parent)old.parent.add(viewer.camera);viewer.camera.position.copy(old.position);viewer.camera.quaternion.copy(old.quaternion);viewer.camera.near=old.near;viewer.camera.far=old.far;viewer.camera.updateProjectionMatrix();viewer.foot=old.foot;viewer.yaw=old.yaw;viewer.pitch=old.pitch;viewer.motion.reset(old.yaw,old.pitch);viewer.physics?.reset();viewer.controls.enabled=old.controls;viewer.renderer.toneMappingExposure=old.exposure;room.gun.visible=false;viewer.clearWalkInput();
+  if(!saved||returning)return;returning=true;const old=saved;viewer.renderer.domElement.style.filter=old.filter;viewer.camera.removeFromParent();if(old.parent)old.parent.add(viewer.camera);viewer.camera.position.copy(old.position);viewer.camera.quaternion.copy(old.quaternion);viewer.camera.near=old.near;viewer.camera.far=old.far;viewer.camera.updateProjectionMatrix();viewer.foot=old.foot;viewer.yaw=old.yaw;viewer.pitch=old.pitch;viewer.motion.reset(old.yaw,old.pitch);viewer.physics?.reset();viewer.controls.enabled=old.controls;viewer.renderer.toneMappingExposure=old.exposure;room.gun.visible=false;viewer.clearWalkInput();
  }
- function cancel(){caught=null;kickPlayed=false;if(room){room.guard.visible=false;room.blood.clear()}recovery.cancel();audio.stop();epoch++;loading=false;release();restorePose();saved=null;returning=false;ui.hidden=true;bag.style.opacity='0';host.classList.remove('mafia-encounter','mafia-cinematic');viewer.clearWalkInput()}
+ function cancel(){caught=null;if(room){room.entrance.pose(null);room.enemy.visible=true;room.blood.clear()}recovery.cancel();audio.stop();epoch++;loading=false;release();restorePose();saved=null;returning=false;ui.hidden=true;fade.style.opacity=haze.style.opacity='0';host.classList.remove('mafia-encounter','mafia-cinematic');viewer.clearWalkInput()}
  function restart(){
-  if(!saved||!room)return;recovery.cancel();audio.stop();model.reset();room.blood.clear();phase='';caught=null;kickPlayed=false;release();crouched=false;recoil=hurt=traceTime=enemyFlashTime=enemyKick=0;returning=false;room.scene.add(viewer.camera);room.gun.visible=true;room.guard.visible=false;room.tracer.visible=false;room.playerFlash.visible=room.enemyFlash.visible=false;viewer.camera.near=.045;viewer.camera.far=70;viewer.camera.updateProjectionMatrix();viewer.renderer.toneMappingExposure=1.15;viewer.motion.reset(0,0);viewer.clearWalkInput();result.hidden=true;crouch.setAttribute('aria-pressed','false');update(0);
+  if(!saved||!room)return;recovery.cancel();audio.stop();model.reset();room.blood.clear();phase='';caught=null;release();crouched=false;recoil=hurt=traceTime=enemyFlashTime=enemyKick=0;returning=false;room.scene.add(viewer.camera);room.gun.visible=true;room.entrance.pose(null);room.enemy.visible=true;room.tracer.visible=false;room.playerFlash.visible=room.enemyFlash.visible=false;viewer.camera.near=.045;viewer.camera.far=70;viewer.camera.updateProjectionMatrix();viewer.renderer.toneMappingExposure=1.15;viewer.motion.reset(0,0);viewer.clearWalkInput();result.hidden=true;crouch.setAttribute('aria-pressed','false');update(0);
  }
  async function begin(){
   if(disposed||loading||saved||!viewer.active)return false;loading=true;audio.unlock();void audio.prepare();const ticket=++epoch;
@@ -39,7 +44,7 @@ export function mountMafiaEncounter(viewer,{loadActor=()=>viewer.loadGroypActor(
   if(!room){try{source=await loadActor()}catch(error){console.warn('Using the den’s fallback Groyp',error)}if(ticket!==epoch||disposed){if(source)makeRoom(new THREE.PerspectiveCamera(),source).dispose();loading=false;return false}room=makeRoom(viewer.camera,source)}
   if(ticket!==epoch||disposed){loading=false;return false}
   viewer.wardrobeAmbush?.cancel();viewer.castleGreeting?.cancel();viewer.desktopControls?.reset({preserveMouse:true});
-  saved={position:viewer.camera.position.clone(),quaternion:viewer.camera.quaternion.clone(),parent:viewer.camera.parent,near:viewer.camera.near,far:viewer.camera.far,foot:viewer.foot,yaw:viewer.yaw,pitch:viewer.pitch,controls:viewer.controls.enabled,exposure:viewer.renderer.toneMappingExposure};loading=false;viewer.controls.enabled=false;ui.hidden=false;host.classList.add('mafia-encounter');restart();return true;
+  saved={filter:viewer.renderer.domElement.style.filter,position:viewer.camera.position.clone(),quaternion:viewer.camera.quaternion.clone(),parent:viewer.camera.parent,near:viewer.camera.near,far:viewer.camera.far,foot:viewer.foot,yaw:viewer.yaw,pitch:viewer.pitch,controls:viewer.controls.enabled,exposure:viewer.renderer.toneMappingExposure};loading=false;viewer.controls.enabled=false;ui.hidden=false;host.classList.add('mafia-encounter');restart();return true;
  }
  function shoot(){
   if(!saved||!viewer.active||!model.controllable||viewer.desktopControls?.menuOpen)return false;
@@ -74,33 +79,39 @@ export function mountMafiaEncounter(viewer,{loadActor=()=>viewer.loadGroypActor(
    phase=model.phase;
    // A defeated boss does not take away the player's weapon or controls.
    if(phase!=='victory'){viewer.clearWalkInput();release()}
-   if(phase==='victory'){audio.stop('enemy-reload');step=0;room.guard.visible=true}
+   if(phase==='victory')audio.stop('enemy-reload');
    if(phase==='capture'){audio.stop('reload');model.reloadTime=0;recoil=0;hurt=0;
-    caught={position:viewer.camera.position.clone(),yaw:viewer.camera.rotation.y,pitch:viewer.camera.rotation.x};caught.distance=captureLanding(caught.position,caught.yaw,(x,z)=>model.canStand(x,z));kickPlayed=false;
+    const yaw=viewer.camera.rotation.y;
+    caught={yaw,pitch:viewer.camera.rotation.x,last:-1,
+      turn:Math.atan2(Math.sin(Math.PI-yaw),Math.cos(Math.PI-yaw))};
    }
    if(phase==='lost')audio.stop('reload');
-   if(phase==='return'){audio.stop();restorePose();void recovery.begin();bag.style.opacity='0';sync();return}
+   if(phase==='return'){audio.stop();restorePose();void recovery.begin();fade.style.opacity=haze.style.opacity='0';sync();return}
    if(phase==='done'){cancel();return}
   }
   room.pose(model,recoil,enemyKick);
-  if(model.phase==='capture'&&caught&&!caught.body)caught.body=room.fallenBodyBounds();
   if(events.includes('enemy-shot')){sound('enemy-shot');room.enemyFlash.getWorldPosition(from);impact.set(model.lastShot.x,model.lastShot.y,model.lastShot.z);direction.copy(impact).sub(from);const length=direction.length();direction.normalize();const coverDistance=Math.min(...MAFIA_COVER.map(c=>rayBox(from,direction,coverBox(c))));impact.copy(from).addScaledVector(direction,Math.min(length,coverDistance));room.trace(from,impact);traceTime=.09}
   if(events.includes('enemy-reload'))sound('enemy-reload');
   if(events.includes('player-hit')){hurt=.8;sound('hit')}
-  room.playerFlash.visible=recoil>.5;room.enemyFlash.visible=enemyFlashTime>0;room.playerLight.intensity=recoil*8;room.tracer.visible=traceTime>0;room.gun.visible=['wake','fight','victory','lost'].includes(model.phase)||model.phase==='capture'&&model.elapsed<MAFIA_CAPTURE.covered;
-  if(model.phase==='victory'||model.phase==='capture'){
-   const t=model.phase==='victory'?model.elapsed:MAFIA_RULES.victory+model.elapsed,behind=caught?.yaw??viewer.camera.rotation.y,distance=model.phase==='capture'?.65-.60*smooth((model.elapsed-1.15)/1.02):Math.max(.42,2.5-t*.50);
-   room.guard.position.set(model.player.x+Math.sin(behind)*distance,0,model.player.z+Math.cos(behind)*distance);room.guard.rotation.y=behind+Math.PI;
-   if(t>2.2&&t>step+.42&&model.phase==='victory'){step=t;sound('step')}
-  }
+  room.playerFlash.visible=recoil>.5;room.enemyFlash.visible=enemyFlashTime>0;room.playerLight.intensity=recoil*8;room.tracer.visible=traceTime>0;room.gun.visible=['wake','fight','victory','lost'].includes(model.phase);
   if(model.phase==='capture'&&caught){
-   const pose=capturePoseAt(model.elapsed,caught.position.y,caught.pitch),travel=Math.min(caught.distance,pose.forward);
-   const landing=captureCollisionPosition(caught.position,{x:caught.position.x-Math.sin(caught.yaw)*travel,y:pose.height,z:caught.position.z-Math.cos(caught.yaw)*travel},caught.body);viewer.camera.position.set(landing.x,landing.y,landing.z);viewer.camera.rotation.set(pose.pitch,caught.yaw,pose.roll,'YXZ');
-   room.gun.position.y-=pose.gunDip;room.gun.rotation.x-=.30*pose.brace;room.gun.rotation.z+=.13*pose.brace;
-   if(!kickPlayed&&model.elapsed>=MAFIA_CAPTURE.impact){kickPlayed=true;hurt=.65;sound('kick')}
+   const t=model.elapsed,p=capturePoseAt(t);
+   // Match the view across a blink, even when the player finished behind cover.
+   if(p.cut)viewer.camera.position.set(0,p.height,3.45);
+   viewer.camera.rotation.set(THREE.MathUtils.lerp(caught.pitch,p.pitch,p.turn),
+     caught.yaw+caught.turn*p.turn,p.roll,'YXZ');
+   room.enemy.visible=!p.cut;
+   room.gun.visible=!p.cut;
+   room.entrance.pose(p);
+   fade.style.opacity=String(p.blackout);
+   haze.style.opacity=String(p.haze);
+   if(p.blur>0)viewer.renderer.domElement.style.filter='blur('+p.blur+'px)';
+   for(const [at,kind] of entranceSounds)if(caught.last<at&&t>=at)sound(kind);
+   caught.last=t;
+  }else{
+   fade.style.opacity=String(model.phase==='wake'?1-smooth(model.elapsed/MAFIA_RULES.wake):model.phase==='lost'?.35:0);
+   haze.style.opacity='0';
   }
-  const covered=model.phase==='capture'?capturePoseAt(model.elapsed).bag:model.phase==='wake'?1-smooth(model.elapsed/MAFIA_RULES.wake):model.phase==='lost'?.35:0;
-  bag.classList.toggle('cloth',model.phase==='capture');bag.style.opacity=String(covered);bag.style.setProperty('--bag-drop',String(model.phase==='capture'?1-covered:0));
   sync();
  }
  function setFireHeld(pressed,source='mouse'){if(pressed){if(!saved||!viewer.active||!model.controllable||viewer.desktopControls?.menuOpen)return false;const first=!fireInputs.has(source);fireInputs.add(source);held=true;if(first)shoot()}else{fireInputs.delete(source);held=fireInputs.size>0;if(!held)fire.classList.remove('pressed')}return held}

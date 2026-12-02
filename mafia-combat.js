@@ -1,4 +1,4 @@
-import {MAFIA_CAPTURE} from './mafia-capture.js?v=132';
+import {MAFIA_CAPTURE} from './mafia-capture.js?v=186';
 import {MafiaOpponent} from './mafia-ai.js?v=144';
 export const MAFIA_COVER=[
  {x:-2.6,z:1.1,w:1.7,d:1.5,h:1.85},

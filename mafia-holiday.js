@@ -108,7 +108,7 @@ export function decorateMafiaRoom(scene, barrels) {
     ornament(x,bowY,bowZ+.04*facing,.074,gold);
   }
   for (const x of [-3.8,3.8]) wreath(x,-7.72,1);
-  wreath(0,7.69,-1);
+  for (const x of [-2.32,2.32]) wreath(x,7.69,-1);
 
   const outline = new THREE.Shape();
   for (let i=0; i<10; i++) {

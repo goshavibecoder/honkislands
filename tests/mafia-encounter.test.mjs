@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as THREE from '../vendor/three.module.min.js';
 import {MafiaCombat,MAFIA_RULES} from '../mafia-combat.js';
+import {MAFIA_CAPTURE,capturePoseAt} from '../mafia-capture.js';
 import {WalkMotion} from '../walk-motion.js';
 const modules=new Map(),threeURL=new URL('../vendor/three.module.min.js',import.meta.url).href;
 function moduleURL(url){if(modules.has(url.href))return modules.get(url.href);const source=readFileSync(url,'utf8').replace(/(^import\s[\s\S]*?\sfrom\s+)(['"])([^'"]+)\2/gm,(_,a,q,p)=>a+"'"+(p==='three'?threeURL:moduleURL(new URL(p,url)))+"'"),result='data:text/javascript;base64,'+Buffer.from(source).toString('base64');modules.set(url.href,result);return result}
@@ -19,7 +20,7 @@ function setup(options={}){
  const c=mountMafiaEncounter(viewer,options);return {c,viewer,host,ui:host.children[0],window};
 }
 function advance(c,seconds){for(let t=0;t<seconds-1e-8;t+=1/60)c.update(Math.min(1/60,seconds-t))}
-test('victory keeps movement and the AK, then a kick, fall and attempt to rise precede the sack and castle recovery',async()=>{
+test('victory keeps movement and the AK, then Krampus appears before castle recovery',async()=>{
  const e=setup(),position=e.viewer.camera.position.clone(),q=e.viewer.camera.quaternion.clone();assert.equal(await e.c.begin(),true);assert.equal(e.viewer.wardrobeAmbush.cancelled,true);assert.equal(e.c.active,true);assert.notEqual(e.c.scene,e.viewer.scene);advance(e.c,1.9);assert.equal(e.c.fighting,true);
  e.c.model.player.x=4.4;e.c.model.player.z=-3.4;
  for(let i=0;i<Math.ceil(MAFIA_RULES.enemyHealth/MAFIA_RULES.damage);i++){
@@ -27,12 +28,16 @@ test('victory keeps movement and the AK, then a kick, fall and attempt to rise p
  }
  assert.equal(e.c.model.phase,'victory');const gun=e.viewer.camera.children[0],victoryYaw=e.viewer.camera.rotation.y;assert.equal(gun.visible,true);assert.equal(e.c.fighting,true);
  const before={...e.c.model.player};e.viewer.keys.add('KeyW');e.viewer.keys.add('ShiftRight');advance(e.c,.5);assert.ok(Math.hypot(e.c.model.player.x-before.x,e.c.model.player.z-before.z)>1,'the player can keep running after killing the boss');e.viewer.clearWalkInput();
- advance(e.c,1.7);assert.equal(e.viewer.camera.rotation.y,victoryYaw,'never turn to look at the guard');assert.equal(gun.visible,true);assert.equal(e.host.classes.has('mafia-cinematic'),false);
- advance(e.c,MAFIA_RULES.victory-e.c.model.elapsed+.01);assert.equal(e.c.model.phase,'capture');assert.equal(e.c.fighting,false);const bag=e.ui.querySelector('.mafia-bag'),captured=e.viewer.camera.quaternion.clone(),caught=e.viewer.camera.position.clone();assert.equal(gun.visible,true);
- advance(e.c,.80);assert.equal(Number(bag.style.opacity),0,'the sack cannot hide the kick and fall');assert.equal(gun.visible,true);assert.ok(e.viewer.camera.position.y<.30,'fall to the floor');assert.ok(e.viewer.camera.position.distanceTo(caught)>.9);assert.equal(e.viewer.camera.rotation.y,victoryYaw,'do not turn to face the attacker');assert.ok(e.viewer.camera.quaternion.angleTo(captured)>.3);assert.equal(e.c.shoot(),false);
- const floorHeight=e.viewer.camera.position.y;advance(e.c,1.20);assert.ok(e.viewer.camera.position.y>floorHeight+.4,'try to stand before the sack');assert.equal(Number(bag.style.opacity),0);assert.equal(gun.visible,true);
- advance(e.c,.60);assert.equal(Number(bag.style.opacity),1);assert.equal(gun.visible,false,'weapon is concealed only after the sack covers it');assert.equal(e.viewer.camera.rotation.y,victoryYaw);
- advance(e.c,MAFIA_RULES.capture-e.c.model.elapsed+.01);assert.equal(e.c.model.phase,'return');assert.equal(e.c.scene,e.viewer.scene);assert.ok(e.viewer.camera.position.y<position.y-1,'wake lying on the castle floor');assert.equal(bag.style.opacity,'0');assert.ok(e.host.classes.has('knockout-recovering'));assert.equal(e.viewer.renderer.toneMappingExposure,.92);
+ advance(e.c,1.7);assert.equal(e.viewer.camera.rotation.y,victoryYaw,'the player controls the view until capture');assert.equal(gun.visible,true);assert.equal(e.host.classes.has('mafia-cinematic'),false);
+ advance(e.c,MAFIA_RULES.victory-e.c.model.elapsed+.01);assert.equal(e.c.model.phase,'capture');assert.equal(e.c.fighting,false);const fade=e.ui.querySelector('.mafia-fade');
+ advance(e.c,1.55);assert.equal(fade.style.opacity,'0');assert.equal(gun.visible,false);
+ assert.ok(e.viewer.camera.getWorldDirection(new THREE.Vector3()).z>.98);
+ assert.equal(e.c.scene.getObjectByName('Krampus').visible,true);assert.equal(e.c.shoot(),false);
+ advance(e.c,4-e.c.model.elapsed);assert.equal(e.c.scene.getObjectByName('Sleep dart').visible,true);
+ advance(e.c,MAFIA_CAPTURE.covered+.07-e.c.model.elapsed);
+ assert.equal(fade.style.opacity,'1');assert.ok(e.viewer.camera.position.y<.30);
+ assert.match(e.viewer.renderer.domElement.style.filter,/blur/);
+ advance(e.c,MAFIA_RULES.capture-e.c.model.elapsed+.01);assert.equal(e.c.model.phase,'return');assert.equal(e.c.scene,e.viewer.scene);assert.ok(e.viewer.camera.position.y<position.y-1,'wake lying on the castle floor');assert.equal(fade.style.opacity,'0');assert.ok(e.host.classes.has('knockout-recovering'));assert.equal(e.viewer.renderer.toneMappingExposure,.92);
  advance(e.c,2.1);assert.ok(e.viewer.camera.position.y>position.y-1.2&&e.viewer.camera.position.y<position.y-.6,'sit before standing');advance(e.c,2.3);assert.ok(e.viewer.camera.position.y>position.y-.03);assert.ok(Math.abs(e.viewer.camera.rotation.y-.4)>.001,'slight dizziness after getting up');assert.equal(e.c.model.phase,'return');
  advance(e.c,MAFIA_RULES.return-e.c.model.elapsed+.05);assert.equal(e.c.active,false);assert.ok(e.viewer.camera.position.equals(position));assert.ok(e.viewer.camera.quaternion.angleTo(q)<1e-7);assert.equal(e.viewer.renderer.domElement.style.filter,'contrast(1)');assert.equal(e.host.classes.has('knockout-recovering'),false);assert.equal(e.ui.hidden,true);assert.equal(e.viewer.camera.near,.035);assert.equal(e.viewer.camera.far,1100);e.c.dispose();
 });
@@ -149,25 +154,28 @@ test('blood comes from an actual hit on Groyp, fades in world space and never ch
  e.viewer.camera.lookAt(4.4,3,7);const hpAfter=e.c.model.enemyHealth;assert.equal(e.c.shoot(),true);assert.equal(e.c.model.enemyHealth,hpAfter);assert.equal(room.blood.activeCount,0,'misses produce no blood');assert.equal(room.blood.puddleCount,1,'misses cannot leave new puddles');assert.deepEqual(crosshair.style,before);assert.equal(crosshair.classes.size,0);
  advance(e.c,.15);e.c.model.enemyHealth=MAFIA_RULES.damage;e.viewer.camera.lookAt(e.c.model.enemy.x,1.2,e.c.model.enemy.z);assert.equal(e.c.shoot(),true);assert.equal(e.c.model.phase,'victory');assert.equal(room.blood.activeCount,12,'the killing hit also produces blood');advance(e.c,2);assert.equal(room.blood.puddles.visible,true,'the puddle stays after victory');e.c.cancel();assert.equal(room.blood.activeCount,0);assert.equal(room.blood.puddleCount,0);assert.equal(room.blood.puddles.visible,false);await e.c.begin();assert.equal(room.blood.activeCount,0);assert.equal(room.blood.puddleCount,0);e.c.dispose();
 });
-test('kick and capture play once and cancellation restores the camera during each part of the animation',async()=>{
- for(const hz of [30,60,120])for(const stopAt of [.3,1.4,2.4]){
+test('dart and impact sounds play once and cancellation restores the camera during each part of the animation',async()=>{
+ for(const hz of [30,60,120])for(const stopAt of [.3,1.4,4,5.6]){
   const tones=[],audio={prepare:async()=>true,unlock(){},play(){},tone(kind){tones.push(kind)},stop(){},dispose(){}},e=setup({makeAudio:()=>audio}),position=e.viewer.camera.position.clone(),q=e.viewer.camera.quaternion.clone();
   await e.c.begin();advance(e.c,1.9);e.c.model.phase='victory';e.c.model.elapsed=MAFIA_RULES.victory;e.c.update(0);
-  for(let t=0;t<stopAt;t+=1/hz)e.c.update(1/hz);assert.equal(tones.filter(k=>k==='kick').length,1);assert.ok(e.viewer.camera.position.toArray().every(Number.isFinite));e.c.cancel();assert.ok(e.viewer.camera.position.equals(position));assert.ok(e.viewer.camera.quaternion.angleTo(q)<1e-7);e.c.dispose();
+  for(let t=0;t<stopAt;t+=1/hz)e.c.update(1/hz);assert.equal(tones.filter(k=>k==='dart').length,Number(stopAt>MAFIA_CAPTURE.release));assert.equal(tones.filter(k=>k==='sleep').length,Number(stopAt>MAFIA_CAPTURE.impact));assert.ok(e.viewer.camera.position.toArray().every(Number.isFinite));e.c.cancel();assert.ok(e.viewer.camera.position.equals(position));assert.ok(e.viewer.camera.quaternion.angleTo(q)<1e-7);e.c.dispose();
  }
 });
-test('the attacker kicks toward the player and keeps his hands on the sack while lowering it',()=>{
- setup();const room=createMafiaRoom(new THREE.PerspectiveCamera()),model=new MafiaCombat();model.phase='capture';let maxKick=0;
- for(let i=0;i<=150;i++){
-  model.elapsed=i/60;model.clock=i/60;room.pose(model);room.guard.updateMatrixWorld(true);maxKick=Math.min(maxKick,room.guard.getObjectByName('Guard kicking hip').rotation.x);
-  const sack=room.guard.getObjectByName('Guard woven head sack');
-  for(const sign of [-1,1]){
-   const palm=room.guard.getObjectByName('Guard sack grip '+sign).getWorldPosition(new THREE.Vector3()),rim=sack.localToWorld(new THREE.Vector3(sign*.23,-.16,0));assert.ok(palm.distanceTo(rim)<.09,`hand separates from sack by ${palm.distanceTo(rim)} at ${model.elapsed}`);
-  }
-  room.guard.traverse(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)));
+test('the doors open before Krampus crosses the threshold; replay resets the entrance',()=>{
+ setup();const room=createMafiaRoom(new THREE.PerspectiveCamera());
+ const {pose,actor,dart,doors}=room.entrance;
+ for(let i=0;i<400;i++){
+  const t=i/60;
+  pose(capturePoseAt(t));
+  if(actor.visible&&actor.position.z<8.5) assert.ok(Math.abs(doors[0].hinge.rotation.y)>1.5);
+  assert.equal(dart.visible,t>=MAFIA_CAPTURE.release&&t<MAFIA_CAPTURE.impact);
+  if(dart.visible)assert.ok(dart.position.z<actor.position.z);
  }
- assert.ok(maxKick<-1.8);assert.equal(room.guard.getObjectByName('Guard woven head sack').visible,true);room.dispose();
+ pose(null);assert.ok(!actor.visible&&!dart.visible);
+ assert.ok(doors.every(d=>d.hinge.rotation.y===0));
+ room.dispose();
 });
+
 
 test('falling and trying to rise never spawn a detached hand in front of the camera',async()=>{
  for(const hz of [30,60,120]){
@@ -194,15 +202,49 @@ test('blood pools spread along the floor, merge locally, stay after the spray an
  for(let i=0;i<100;i++)blood.emit(new THREE.Vector3(i,1,0),direction);assert.ok(blood.puddleCount<=24,'floor stains have a fixed memory budget');blood.clear();assert.equal(blood.puddleCount,0);assert.equal(blood.puddles.visible,false);room.dispose();
 });
 
-test('the capture camera collides with the actual fallen skinned Groyp, including when starting above him',async()=>{
- for(const hz of [30,60,120]){
-  const source=await loadGroyp();let room;const e=setup({loadActor:async()=>source,makeRoom(...args){return room=createMafiaRoom(...args)}});
-  for(const above of [false,true]){
-   await e.c.begin();advance(e.c,1.9);e.c.model.phase='victory';e.c.model.elapsed=3.8;e.c.update(0);const bounds=room.fallenBodyBounds(),center=bounds.getCenter(new THREE.Vector3());assert.ok(bounds.max.y<1,'hidden stars must not inflate the collider');
-   e.c.model.player.x=center.x;e.c.model.player.z=above?center.z:bounds.max.z+.20;e.viewer.motion.reset(0,0);e.c.model.elapsed=MAFIA_RULES.victory;e.c.update(0);const yaw=e.viewer.camera.rotation.y;
-   for(let i=0;i<hz*3;i++){e.c.update(1/hz);assert.ok(bounds.distanceToPoint(e.viewer.camera.position)>=.1599,'camera penetrated the fallen body');assert.equal(e.viewer.camera.rotation.y,yaw)}
-   assert.equal(e.c.model.phase,'capture');assert.equal(e.ui.querySelector('.mafia-bag').style.opacity,'1');e.c.cancel();
-  }
-  e.c.dispose();
+test('starting behind cover or above Groyp gives the same unobstructed view',async()=>{
+ const e=setup();
+ for(const [x,z] of [[-3,-4],[0,-5],[0,7.5]]){
+  await e.c.begin();advance(e.c,1.9);
+  e.c.model.player.x=x;e.c.model.player.z=z;
+  e.c.model.phase='victory';e.c.model.elapsed=MAFIA_RULES.victory;e.c.update(0);
+  advance(e.c,2);
+  assert.equal(e.viewer.camera.position.z,3.45);
+  assert.equal(e.c.scene.getObjectByName('GROYP_mafia_boss').visible,false);
+  e.c.cancel();
  }
+ e.c.dispose();
+});
+
+test('the dart stays in view throughout its flight on a portrait phone',async()=>{
+ const e=setup(),camera=e.viewer.camera;
+ camera.aspect=.45;
+ await e.c.begin();
+ advance(e.c,1.9);
+ e.c.model.phase='victory';e.c.model.elapsed=MAFIA_RULES.victory;e.c.update(0);
+ const dart=e.c.scene.getObjectByName('Sleep dart');
+ let frames=0;
+ while(e.c.model.elapsed<MAFIA_CAPTURE.impact){
+  e.c.update(1/60);
+  if(!dart.visible)continue;
+  camera.updateMatrixWorld(true);
+  const point=dart.position.clone().project(camera);
+  assert.ok(Math.abs(point.x)<1&&Math.abs(point.y)<1&&Math.abs(point.z)<1);
+  frames++;
+ }
+ assert.ok(frames>20);
+ e.c.dispose();
+});
+
+test('leaving during the sleep effect clears blur and resets the entrance',async()=>{
+ const e=setup(),style=e.viewer.renderer.domElement.style;
+ await e.c.begin();advance(e.c,1.9);
+ e.c.model.phase='victory';e.c.model.elapsed=MAFIA_RULES.victory;e.c.update(0);
+ advance(e.c,MAFIA_CAPTURE.impact+.45);
+ assert.match(style.filter,/blur/);
+ e.c.cancel();assert.equal(style.filter,'contrast(1)');
+ await e.c.begin();
+ assert.equal(e.c.scene.getObjectByName('Krampus').visible,false);
+ assert.equal(e.c.scene.getObjectByName('GROYP_mafia_boss').visible,true);
+ e.c.dispose();
 });

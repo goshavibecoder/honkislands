@@ -18,13 +18,13 @@ test('Groyp telegraphs shots, moving dodges them, and crouching behind a crate b
  const dodge=fight();dodge.player.x=4.5;dodge.player.z=-3.4;while(!dodge.target)dodge.update(1/60);dodge.move(-1.5,0);advance(dodge,.9);assert.equal(dodge.health,100);
  const cover=fight();cover.enemy.x=-2.6;cover.player.x=-2.6;cover.player.z=3.2;cover.target={...cover.player};cover.warning=.5;advance(cover,.3,{crouch:true});assert.equal(cover.target,null,'a crate breaks the locked aim');assert.equal(cover.health,100);assert.ok(cover.player.y<1);
 });
-test('victory leads to footsteps, a bag and a return, with no further damage during the ending',()=>{
+test('victory leads to the Krampus scene and a return, with no further damage during the ending',()=>{
  for(const hz of [30,60,120]){const m=fight();for(let i=0;i<Math.ceil(MAFIA_RULES.enemyHealth/MAFIA_RULES.damage);i++){assert.equal(m.fire(true),true);advance(m,MAFIA_RULES.shotDelay+.01,{},hz)}assert.equal(m.enemyHealth,0);assert.equal(m.phase,'victory');const health=m.health;assert.equal(m.controllable,true);advance(m,MAFIA_RULES.victory,{},hz);assert.equal(m.phase,'capture');advance(m,MAFIA_RULES.capture+.02,{},hz);assert.equal(m.phase,'return');advance(m,MAFIA_RULES.return+.02,{},hz);assert.equal(m.phase,'done');assert.equal(m.health,health)}
 });
 test('losing offers a fresh attempt with reset ammunition, health and timing',()=>{
  const m=fight();advance(m,35);assert.equal(m.phase,'lost');assert.equal(m.health,0);assert.equal(m.fire(true),false);m.reset();assert.equal(m.phase,'wake');assert.equal(m.health,100);assert.equal(m.enemyHealth,160);assert.equal(m.ammo,MAFIA_RULES.magazine);assert.equal(m.target,null);
 });
-test('shooting a defeated boss cannot restart the capture timer and movement freezes only when the bag arrives',()=>{
+test('shooting a defeated boss cannot restart the capture timer and movement freezes only at the cinematic',()=>{
  const m=fight();m.enemyHealth=MAFIA_RULES.damage;assert.equal(m.fire(true),true);advance(m,.2);const elapsed=m.elapsed;m.move(.5,0);assert.ok(Math.abs(m.player.x-.5)<1e-8);assert.equal(m.fire(true),true);assert.equal(m.elapsed,elapsed);assert.equal(m.enemyHealth,0);assert.equal(m.reload(),true);
  advance(m,MAFIA_RULES.victory-m.elapsed+.02);assert.equal(m.phase,'capture');const position={...m.player};m.move(2,2);assert.deepEqual(m.player,position);assert.equal(m.fire(),false);assert.equal(m.reload(),false);
 });

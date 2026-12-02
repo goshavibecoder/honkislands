@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {batchRideMeshes} from './ride-performance.js?v=59';
-import {createGroypSantaHat} from './mafia-holiday.js?v=185';
-import {MAFIA_RULES} from './mafia-combat.js?v=144';
+import {createGroypSantaHat} from './mafia-holiday.js?v=186';
+import {MAFIA_RULES} from './mafia-combat.js?v=186';
 import {mafiaStepAhead,MAFIA_ENEMY_RULES} from './mafia-ai.js?v=144';
 import {createKalashnikov} from './mafia-weapon.js?v=127';
 const clamp=t=>THREE.MathUtils.clamp(t,0,1),ease=t=>{t=clamp(t);return t*t*(3-2*t)};
