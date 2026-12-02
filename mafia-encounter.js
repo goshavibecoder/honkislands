@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {MafiaCombat,MAFIA_COVER,MAFIA_RULES,rayBox,coverBox} from './mafia-combat.js?v=144';
-import {createMafiaRoom} from './mafia-room.js?v=144';
+import {createMafiaRoom} from './mafia-room.js?v=185';
 import {createMafiaAudio} from './mafia-audio.js?v=144';
 import {MAFIA_ENEMY_RULES} from './mafia-ai.js?v=144';
 import {capturePoseAt,captureLanding,captureCollisionPosition,MAFIA_CAPTURE} from './mafia-capture.js?v=136';

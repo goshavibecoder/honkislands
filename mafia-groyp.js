@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {batchRideMeshes} from './ride-performance.js?v=59';
+import {createGroypSantaHat} from './mafia-holiday.js?v=185';
 import {MAFIA_RULES} from './mafia-combat.js?v=144';
 import {mafiaStepAhead,MAFIA_ENEMY_RULES} from './mafia-ai.js?v=144';
 import {createKalashnikov} from './mafia-weapon.js?v=127';
@@ -33,9 +34,12 @@ export function prepareMafiaGroyp(enemy,source,m){
   if(upper&&lower&&hand)arms.push({upper,lower,end:hand,side});
   if(thigh&&calf&&foot){const home=enemy.worldToLocal(foot.getWorldPosition(new THREE.Vector3())),homeQ=enemy.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(foot.getWorldQuaternion(new THREE.Quaternion()));feet.push({upper:thigh,lower:calf,end:foot,side,home,homeQ,plant:new THREE.Vector3(),start:new THREE.Vector3(),goal:new THREE.Vector3(),plantQ:new THREE.Quaternion(),startQ:new THREE.Quaternion(),goalQ:new THREE.Quaternion(),lastPhase:0,stepId:0,planted:false,ready:false})}
  }
- const hat=new THREE.Group();hat.name='Groyp fitted fedora';hat.position.set(0,1.77-.68,-.015);hat.rotation.z=-.035;body.add(hat);
- for(const [r0,r1,h,y,sz,mat] of [[.34,.34,.025,0,.84,m.fabric],[.225,.25,.17,.09,.88,m.fabric],[.239,.249,.035,.035,.88,m.wood]]){const o=mesh(new THREE.CylinderGeometry(r0,r1,h,24),mat,hat,0,y,0,'Fedora felt and leather');o.scale.z=sz}
- batchRideMeshes(hat);
+ const hat=createGroypSantaHat();
+ hat.position.set(-.006,(source?1.725:1.765)-.68,.009);
+ hat.rotation.set(-.12,0,-.055);
+ if(!source)hat.scale.set(1.21,1,1.09);
+ body.add(hat);
+ if(bones.head)bones.head.attach(hat);
  const rifle=createKalashnikov(m);rifle.scale.setScalar(.78);body.add(rifle);
  const grips={};for(const side of ['l','r']){
   const g=new THREE.Group();g.name='Groyp '+(side==='r'?'right':'left')+' hand grip';body.add(g);grips[side]=g;
@@ -90,7 +94,6 @@ export function prepareMafiaGroyp(enemy,source,m){
   body.updateWorldMatrix(true,true);
   for(const side of ['l','r']){const hand=bones['hand_'+side];if(hand){hand.getWorldPosition(p);grips[side].position.copy(body.worldToLocal(p));grips[side].rotation.set(0,defeated?0:.60,0)}else grips[side].position.set(side==='r'?-.2:.05,.53,.33)}
   if(defeated&&t>.30){if(!dropReady){rifle.getWorldPosition(dropOrigin);enemy.worldToLocal(dropOrigin);dropReady=true}enemy.add(rifle);const f=clamp((t-.30)/.76),bounce=Math.max(0,1-(t-1.06)/.18);rifle.position.set(dropOrigin.x+.55*f,THREE.MathUtils.lerp(dropOrigin.y,.066,f)+.32*Math.sin(Math.PI*f)+(t>1.06?.035*Math.sin(Math.PI*bounce):0),dropOrigin.z+.26*f);rifle.rotation.set(-.18*Math.sin(Math.PI*f),.60+.45*f,f*(2*Math.PI+Math.PI/2))}
-  hat.rotation.z=-.035+(defeated?Math.sin(t*11)*.09*(1-collapse):0);
   stars.visible=defeated&&t>.22&&t<2.15;starMat.opacity=.95*ease((t-.22)/.15)*(1-ease((t-1.65)/.5));stars.children.forEach((star,i)=>{const angle=t*4+i*2*Math.PI/3;star.position.set(Math.cos(angle)*.30,1.97-.68+Math.sin(angle*2)*.025,Math.sin(angle)*.22);star.rotation.set(.1,angle,.18*Math.sin(angle))});
   const puff=ease((t-1.66)/.14),fade=1-ease((t-1.90)/.55);dust.visible=defeated&&t>1.66&&t<2.45;dustMat.opacity=.24*puff*fade;dust.children.forEach((o,i)=>{const angle=i*2.4;o.position.set(.54+Math.cos(angle)*(.12+puff*.30),.08+puff*.06,.02+Math.sin(angle)*(.10+puff*.24));o.scale.setScalar(.045+puff*.085)});
  }

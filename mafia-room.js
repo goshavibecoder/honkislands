@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {batchRideMeshes} from './ride-performance.js?v=59';
 import {MAFIA_COVER,MAFIA_RULES,rayBox,coverBox} from './mafia-combat.js?v=144';
 import {createMafiaFinishes,createKalashnikov} from './mafia-weapon.js?v=127';
-import {prepareMafiaGroyp} from './mafia-groyp.js?v=144';
+import {prepareMafiaGroyp} from './mafia-groyp.js?v=185';
+import {decorateMafiaRoom} from './mafia-holiday.js?v=185';
 import {createBloodSpray} from './mafia-blood.js?v=135';
 import {capturePoseAt,MAFIA_CAPTURE} from './mafia-capture.js?v=132';
 
@@ -21,7 +22,8 @@ export function createMafiaRoom(camera,source){
   for(const x of [-1,1])box(.09,c.h+.04,c.d+.04,m.trim,scene,c.x+x*(c.w/2-.16),c.h/2,c.z);
   for(const y of [.13,c.h-.13])box(c.w+.04,.08,c.d+.04,m.trim,scene,c.x,y,c.z);
  }
- for(const [x,z] of [[-4.7,5.8],[4.8,-6.7],[4.8,4.8]]){cylinder(.37,.4,1.05,m.trim,scene,x,.525,z);for(const y of [.16,.85])cylinder(.405,.405,.045,m.gold,scene,x,y,z)}
+ const barrels=[[-4.7,5.8],[4.8,-6.7],[4.8,4.8]];
+ for(const [x,z] of barrels){cylinder(.37,.4,1.05,m.trim,scene,x,.525,z);for(const y of [.16,.85])cylinder(.405,.405,.045,m.gold,scene,x,y,z)}
  // Overhead pools of warm light keep the room dark while the target stays readable.
  scene.add(new THREE.HemisphereLight(0x9cb7c7,0x2a2119,.85));
  for(const z of [-5,0,5]){
@@ -33,6 +35,7 @@ export function createMafiaRoom(camera,source){
  const texture=new THREE.CanvasTexture(signCanvas);texture.colorSpace=THREE.SRGBColorSpace;
  const sign=new THREE.Mesh(new THREE.PlaneGeometry(4.6,1.15),new THREE.MeshBasicMaterial({map:texture}));sign.position.set(0,2.65,-7.88);scene.add(sign);
  box(1.5,2.65,.12,m.trim,scene,0,1.325,7.84);box(.13,.13,.1,m.gold,scene,-.5,1.2,7.73);
+ decorateMafiaRoom(scene,barrels);
  const enemy=new THREE.Group();enemy.name='GROYP_mafia_boss';scene.add(enemy);
  const finishes=createMafiaFinishes(),groyp=prepareMafiaGroyp(enemy,source,finishes),enemyGun=groyp.rifle;
  const gun=new THREE.Group();gun.name='First person AK-47';camera.add(gun);gun.position.set(.23,-.29,-.55);gun.rotation.y=Math.PI;
@@ -91,7 +94,7 @@ export function createMafiaRoom(camera,source){
  function fallenBodyBounds(){
   const bounds=new THREE.Box3(),part=new THREE.Box3(),vertex=new THREE.Vector3();groyp.body.updateWorldMatrix(true,true);
   groyp.body.traverseVisible(o=>{
-   if(!o.isMesh)return;
+   if(!o.isMesh||o.parent===groyp.hat)return;
    if(o.isSkinnedMesh){const indices=o.geometry.index;for(const i of indices?new Set(indices.array):Array.from({length:o.geometry.attributes.position.count},(_,i)=>i)){o.getVertexPosition(i,vertex).applyMatrix4(o.matrixWorld);bounds.expandByPoint(vertex)}}
    else{if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();part.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);bounds.union(part)}
   });
