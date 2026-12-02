@@ -1,5 +1,5 @@
-import {MAFIA_CAPTURE} from './mafia-capture.js?v=186';
-import {MafiaOpponent} from './mafia-ai.js?v=144';
+import {MAFIA_CAPTURE} from './mafia-capture.js?v=187';
+import {MafiaOpponent} from './mafia-ai.js?v=187';
 export const MAFIA_COVER=[
  {x:-2.6,z:1.1,w:1.7,d:1.5,h:1.85},
  {x:2.55,z:-1.3,w:1.8,d:1.4,h:1.9},
@@ -31,12 +31,12 @@ export class MafiaCombat{
  canStand(x,z){const r=.27;return Math.abs(x)<=5.6&&Math.abs(z)<=7.2&&!MAFIA_COVER.some(c=>Math.abs(x-c.x)<c.w/2+r&&Math.abs(z-c.z)<c.d/2+r)}
  move(dx,dz){if(!this.controllable)return;const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.05));for(let i=0;i<steps;i++){const x=this.player.x+dx/steps,z=this.player.z+dz/steps;if(this.canStand(x,this.player.z))this.player.x=x;if(this.canStand(this.player.x,z))this.player.z=z}}
  reload(){if(!this.controllable||this.reloadTime>0||this.ammo===MAFIA_RULES.magazine)return false;this.reloadTime=MAFIA_RULES.reload;return true}
- fire(hit=false){
+ fire(hit=false,zone='body'){
   if(!this.controllable||this.cooldown>0||this.reloadTime>0)return false;
   if(!this.ammo){this.reload();return false}
   this.ammo--;this.cooldown=MAFIA_RULES.shotDelay;
   this.opponent.hear(this);
-  if(hit&&this.fighting){this.enemyHealth=Math.max(0,this.enemyHealth-MAFIA_RULES.damage);this.hitFlash=.14;if(!this.enemyHealth){this.phase='victory';this.elapsed=0;this.warning=0;this.target=null;this.events.push('victory')}else this.opponent.hit(this)}
+  if(hit&&this.fighting){this.enemyHealth=Math.max(0,this.enemyHealth-(zone==='head'?12:zone==='limb'?5:MAFIA_RULES.damage));this.hitFlash=.14;if(!this.enemyHealth){this.phase='victory';this.elapsed=0;this.warning=0;this.target=null;this.events.push('victory')}else this.opponent.hit(this)}
   return true;
  }
  update(dt,{crouch=false}={}){

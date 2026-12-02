@@ -15,7 +15,7 @@ test('shots obey cooldown, empty magazines reload, misses do no damage, and relo
 });
 test('Groyp telegraphs shots, moving dodges them, and crouching behind a crate blocks them',()=>{
  const exposed=fight();exposed.player.x=4.5;exposed.player.z=-3.4;while(!exposed.target)exposed.update(1/60);assert.ok(exposed.warning>0);const health=exposed.health;advance(exposed,.9);assert.equal(exposed.health,health-MAFIA_ENEMY_RULES.damage);
- const dodge=fight();dodge.player.x=4.5;dodge.player.z=-3.4;while(!dodge.target)dodge.update(1/60);dodge.move(-1.5,0);advance(dodge,.9);assert.equal(dodge.health,100);
+ const dodge=fight();dodge.player.x=4.5;dodge.player.z=-3.4;while(!dodge.target)dodge.update(1/60);dodge.move(0,-1.5);advance(dodge,.9);assert.equal(dodge.health,100);
  const cover=fight();cover.enemy.x=-2.6;cover.player.x=-2.6;cover.player.z=3.2;cover.target={...cover.player};cover.warning=.5;advance(cover,.3,{crouch:true});assert.equal(cover.target,null,'a crate breaks the locked aim');assert.equal(cover.health,100);assert.ok(cover.player.y<1);
 });
 test('victory leads to the Krampus scene and a return, with no further damage during the ending',()=>{

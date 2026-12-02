@@ -53,18 +53,23 @@ export function createMafiaAudio({Context=globalThis.AudioContext||globalThis.we
   const voice={kind,source,nodes};voices.add(voice);source.onended=()=>{voices.delete(voice);for(const node of nodes)node.disconnect()};source.start();return true;
  }
  const cues={
-  knock:[115,42,.22,.15],door:[78,135,.52,.065],step:[75,45,.15,.045],
+  foot:[104,46,.104,.045],grab:[146,48,.29,.13],knock:[115,42,.22,.15],door:[78,135,.52,.065],step:[75,45,.15,.045],
   dart:[1380,280,.38,.06],sleep:[345,52,1.25,.12]
  };
- function tone(kind){
+ function tone(kind,{pan=0,distance=0}={}){
   if(disposed||doc?.hidden)return;unlock();if(!context)return;
   const t=context.currentTime,source=context.createOscillator(),gain=context.createGain(),nodes=[source,gain];const [start,end,duration,level]=cues[kind]||[180,45,.15,.035];
   source.type=kind==='sleep'?'sine':'triangle';
   source.frequency.setValueAtTime(start,t);
   source.frequency.exponentialRampToValueAtTime(end,t+duration*.8);
-  gain.gain.setValueAtTime(level,t);
+  gain.gain.setValueAtTime(level/(1+distance*.17),t);
   gain.gain.exponentialRampToValueAtTime(.001,t+duration);
-  source.connect(gain);gain.connect(master);const voice={kind,source,nodes};voices.add(voice);source.onended=()=>{voices.delete(voice);nodes.forEach(node=>node.disconnect())};source.start();source.stop(t+duration+.02);
+  source.connect(gain);
+  if(pan&&context.createStereoPanner){
+   const stereo=context.createStereoPanner();
+   stereo.pan.value=pan;gain.connect(stereo);stereo.connect(master);nodes.push(stereo);
+  }else gain.connect(master);
+  const voice={kind,source,nodes};voices.add(voice);source.onended=()=>{voices.delete(voice);nodes.forEach(node=>node.disconnect())};source.start();source.stop(t+duration+.02);
  }
  const visibility=()=>{if(doc?.hidden)stop()};doc?.addEventListener?.('visibilitychange',visibility);
  return {prepare,unlock,play,tone,stop,

@@ -52,7 +52,7 @@ export function mafiaStepAhead(enemy,seconds){
 
 export class MafiaOpponent{
  constructor(covers,clearShot){this.covers=covers;this.clearShot=clearShot;this.nav=createMafiaNavigation(covers);this.reset()}
- reset(){this.memory=null;this.memoryAt=-Infinity;this.decision=0;this.nextPlanAt=0;this.underFire=0;this.suppression=0;this.observedReload=false;this.stagger=0;this.lastStagger=-Infinity;this.previousPlayer=null;this.velocity={x:0,z:0};this.lastSeenVelocity={x:0,z:0};this.shotNumber=0;this.shotsLeft=0;this.burstWait=0;this.planNumber=0;this.lastGoal=null}
+ reset(){this.memory=null;this.memoryAt=-Infinity;this.decision=0;this.nextPlanAt=0;this.underFire=0;this.suppression=0;this.observedReload=false;this.stagger=0;this.lastStagger=-Infinity;this.previousPlayer=null;this.velocity={x:0,z:0};this.lastSeenVelocity={x:0,z:0};this.shotNumber=0;this.shotsLeft=0;this.burstWait=0;this.planNumber=0;this.lastGoal=null;this.sidestep=1}
  see(model){return this.clearShot({x:model.enemy.x,y:1.42,z:model.enemy.z},model.player)}
  hear(model){const changed=!this.memory||length(this.memory,model.player)>.9;this.memory={...model.player};this.memoryAt=model.clock;if(this.see(model)){if(!this.suppression)this.decision=0;this.suppression=.9}if(changed)this.decision=0}
  hit(model){
@@ -100,15 +100,35 @@ export class MafiaOpponent{
  muzzle(model){
   const e=model.enemy,t=model.target||this.memory||model.player,d=Math.max(.001,length(e,t));return {x:e.x+(t.x-e.x)/d*.48,y:1.38,z:e.z+(t.z-e.z)/d*.48};
  }
+ // Commit to a short lateral lane, checking the full route against the room.
+ planSidestep(model){
+  const e=model.enemy, p=model.target, d=Math.max(.01,length(e,p));
+  e.route=[];e.routeIndex=0;
+  for(const span of [1.65,.85]){
+   for(const side of [this.sidestep,-this.sidestep]){
+    const goal={x:e.x+side*span*(p.z-e.z)/d,z:e.z-side*span*(p.x-e.x)/d};
+    if(!this.nav.valid(goal)||!this.nav.direct(e,goal)||!this.clearShot({...goal,y:1.42},p))continue;
+    e.route=[goal];this.sidestep=-side;return;
+   }
+  }
+ }
  aim(model){
   const p=model.player,speed=Math.hypot(this.velocity.x,this.velocity.z),lead=speed>0?Math.min(.12,.24/speed):0;
-  model.target={x:p.x+this.velocity.x*lead,y:p.y,z:p.z+this.velocity.z*lead};model.warning=MAFIA_ENEMY_RULES.aim;model.enemy.behavior='aim';model.events.push('enemy-aim');
+  model.target={x:p.x+this.velocity.x*lead,y:p.y,z:p.z+this.velocity.z*lead};model.warning=model.enemyHealth<=80?.64:MAFIA_ENEMY_RULES.aim;
+  this.strafing=model.enemyHealth<=120;
+  if(this.strafing)this.planSidestep(model);
+  model.enemy.behavior='aim';model.events.push('enemy-aim');
  }
  shot(model){
   const e=model.enemy,target=model.target,source=this.muzzle(model);if(!target||!this.clearShot(source,model.player))return false;
   const d=Math.max(1,length(source,target)),spread=[-.10,.10,0,-.18,.16,.04][this.shotNumber++%6],dx=target.x-source.x,dz=target.z-source.z;
   model.lastShot={x:target.x+dz/d*spread,y:target.y,z:target.z-dx/d*spread};model.lastShotOrigin=source;model.events.push('enemy-shot');e.ammo--;
-  if(length(model.player,model.lastShot)<.46&&Math.abs(model.player.y-model.lastShot.y)<.40&&this.clearShot(source,model.lastShot)){
+  // Test the player's position along the visible line, including forward movement.
+  const lineX=model.lastShot.x-source.x,lineZ=model.lastShot.z-source.z;
+  const p=model.player,along=((p.x-source.x)*lineX+(p.z-source.z)*lineZ)/(lineX*lineX+lineZ*lineZ||1);
+  const crossing={x:source.x+along*lineX,y:source.y+along*(target.y-source.y),z:source.z+along*lineZ};
+  if(along>0&&length(p,crossing)<.39&&crossing.y>.15&&crossing.y<p.y+.22&&this.clearShot(source,crossing)){
+   model.lastShot=crossing;
    model.health=Math.max(0,model.health-MAFIA_ENEMY_RULES.damage);model.events.push('player-hit');if(!model.health){model.phase='lost';model.elapsed=0}
   }
   return true;
@@ -133,7 +153,8 @@ export class MafiaOpponent{
   else if(e.ammo<=0){
    e.reloadTime=MAFIA_ENEMY_RULES.reload;e.behavior='reload';model.target=null;model.warning=0;this.shotsLeft=0;this.choose(model,true);model.events.push('enemy-reload');
   }else if(model.target){
-   if(!visible){model.target=null;model.warning=0;this.shotsLeft=0;model.enemyDelay=.35;this.decision=0}
+   if(visible&&this.strafing)this.walk(model,dt);
+   if(!visible||!this.see(model)){model.target=null;model.warning=0;this.shotsLeft=0;model.enemyDelay=.35;this.decision=0}
    else if(model.warning>0){
     model.warning=Math.max(0,model.warning-dt);e.behavior='aim';
     if(!model.warning){this.shotsLeft=MAFIA_ENEMY_RULES.burst;this.burstWait=0}
@@ -141,7 +162,9 @@ export class MafiaOpponent{
    if(model.target&&!model.warning){
     e.behavior='burst';this.burstWait-=dt;
     if(this.burstWait<=0){if(this.shot(model)){this.shotsLeft--;this.burstWait+=MAFIA_ENEMY_RULES.burstDelay}else this.shotsLeft=0;
-     if(!this.shotsLeft||!e.ammo||!model.fighting){model.target=null;model.enemyDelay=MAFIA_ENEMY_RULES.cooldown;this.decision=0}
+     const dodged=length(model.player,model.target)>.85||Math.abs(model.player.y-model.target.y)>.48;
+     const resetAim=dodged&&this.shotsLeft<=MAFIA_ENEMY_RULES.burst-4;
+     if(resetAim||!this.shotsLeft||!e.ammo||!model.fighting){model.target=null;model.enemyDelay=resetAim?.24:MAFIA_ENEMY_RULES.cooldown;this.decision=0}
     }
    }
   }else{

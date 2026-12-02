@@ -35,7 +35,7 @@ test('victory keeps movement and the AK, then Krampus appears before castle reco
  assert.equal(e.c.scene.getObjectByName('Krampus').visible,true);assert.equal(e.c.shoot(),false);
  advance(e.c,4-e.c.model.elapsed);assert.equal(e.c.scene.getObjectByName('Sleep dart').visible,true);
  advance(e.c,MAFIA_CAPTURE.covered+.07-e.c.model.elapsed);
- assert.equal(fade.style.opacity,'1');assert.ok(e.viewer.camera.position.y<.30);
+ assert.equal(fade.style.opacity,'1');assert.ok(e.viewer.camera.position.y>1.4&&e.viewer.camera.position.z>4.5);
  assert.match(e.viewer.renderer.domElement.style.filter,/blur/);
  advance(e.c,MAFIA_RULES.capture-e.c.model.elapsed+.01);assert.equal(e.c.model.phase,'return');assert.equal(e.c.scene,e.viewer.scene);assert.ok(e.viewer.camera.position.y<position.y-1,'wake lying on the castle floor');assert.equal(fade.style.opacity,'0');assert.ok(e.host.classes.has('knockout-recovering'));assert.equal(e.viewer.renderer.toneMappingExposure,.92);
  advance(e.c,2.1);assert.ok(e.viewer.camera.position.y>position.y-1.2&&e.viewer.camera.position.y<position.y-.6,'sit before standing');advance(e.c,2.3);assert.ok(e.viewer.camera.position.y>position.y-.03);assert.ok(Math.abs(e.viewer.camera.rotation.y-.4)>.001,'slight dizziness after getting up');assert.equal(e.c.model.phase,'return');
@@ -247,4 +247,19 @@ test('leaving during the sleep effect clears blur and resets the entrance',async
  assert.equal(e.c.scene.getObjectByName('Krampus').visible,false);
  assert.equal(e.c.scene.getObjectByName('GROYP_mafia_boss').visible,true);
  e.c.dispose();
+});
+
+test('the animated crown tracks a head hit but the Santa cap alone is decorative',async()=>{
+ const {groypContact}=await import(moduleURL(new URL('../mafia-impacts.js',import.meta.url)));
+ const source=await loadGroyp(),room=createMafiaRoom(new THREE.PerspectiveCamera(),source),model=new MafiaCombat();
+ for(let i=0;i<180;i++){
+  model.update(1/60);room.pose(model);
+  if(i%15)continue;
+  const crown=room.groyp.hat.getWorldPosition(new THREE.Vector3());
+  const ray=new THREE.Ray(crown.clone().add(new THREE.Vector3(0,-.09,2)),new THREE.Vector3(0,0,-1));
+  assert.equal(groypContact(ray,room.groyp).zone,'head');
+  ray.origin.y=crown.y+.16;
+  assert.equal(groypContact(ray,room.groyp).distance,Infinity);
+ }
+ room.dispose();
 });

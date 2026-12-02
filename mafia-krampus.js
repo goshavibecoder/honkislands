@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {capturePoseAt,MAFIA_CAPTURE} from './mafia-capture.js?v=187';
 import {batchRideMeshes} from './ride-performance.js?v=59';
 
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -100,14 +101,15 @@ export function makeKrampusEntrance(scene,box,m) {
     }
     const leg=group(actor,.19*side,.85,0);
     ball(leg,fur,0,-.215,0,.165,.32,.155);
-    ball(leg,mane,0,-.551,-.019,.095,.236,.105);
-    for(const toe of [-1,1])ball(leg,m.black,toe*.062,-.743,.048,.063,.107,.145);
+    const knee=group(leg,0,-.37,0);
+    ball(knee,mane,0,-.181,-.019,.095,.236,.105);
+    for(const toe of [-1,1])ball(knee,m.black,toe*.062,-.373,.048,.063,.107,.145);
     const arm=group(torso,.413*side,1.51,0);
     ball(arm,fur,0,-.33,0,.125,.432,.134);
     ball(arm,crimson,0,-.624,0,.144,.071,.143);
     ball(arm,mane,0,-.733,0,.107,.131,.113);
     for(const x of [-.06,0,.06])tapered(arm,ivory,v(x,-.791,.042),v(x,-.885,.081),.019,0);
-    limbs.push({arm,leg,side});
+    limbs.push({arm,leg,knee,side});
   }
 
   // A glowing ice crystal in the raised hand launches a matching enchanted dart.
@@ -124,31 +126,51 @@ export function makeKrampusEntrance(scene,box,m) {
   for(const side of [-1,1])
     tapered(dart,crimson,v(0,0,-.137),v(side*.052,0,-.234),.024,.003);
   tapered(dart,ice,v(0,0,-.19),v(0,0,-.54),.014,0);
-  for(const part of [torso,head,dart,...limbs.flatMap(l=>[l.arm,l.leg])])
+  for(const part of [torso,head,dart,...limbs.flatMap(l=>[l.arm,l.leg,l.knee])])
     batchRideMeshes(part,{keep:o=>o===gem});
-  const origin=v(0,0,0),target=v(-.022,1.482,3.56);
+  const origin=v(0,0,0),target=v(-.022,1.51,3.56);
+  const down=v(0,-1,0),grip=v(0,0,0),reachQ=new THREE.Quaternion();
 
   function pose(p) {
     actor.visible=!!p&&p.door>0;
     dart.visible=!!p&&p.flight>=0&&p.flight<1;
     for(const {hinge,side} of doors)hinge.rotation.y=-side*1.69*(p?.door??0);
     if(!actor.visible)return;
-    actor.position.z=9.06-3.49*p.walk;
-    torso.position.y=.036*Math.abs(p.stride);
-    head.rotation.x=.08+.14*p.aim;
-    for(const {arm,leg,side} of limbs){
-      leg.rotation.x=.38*p.stride*side;
-      arm.rotation.x=-.29*p.stride*side-(arm===casting?1.58*p.aim:0);
-      arm.rotation.z=side*(arm===casting ? .16-.44*p.aim : .16);
+    actor.position.z=3.45+p.distance+p.carry;
+    const bend=.94*p.crouch, sink=.74*(1-Math.cos(bend));
+    const lean=.26*p.crouch;
+    torso.rotation.x=lean;
+    torso.position.set(0,.032*Math.abs(p.stride)-sink+.85*(1-Math.cos(lean)),-.85*Math.sin(lean));
+    head.rotation.x=.08+.14*p.aim+.42*p.reach+.16*p.crouch;
+    for(const {arm,leg,knee,side} of limbs){
+      leg.position.y=.85-sink;
+      leg.rotation.x=.38*p.stride*side-bend;
+      knee.rotation.x=2*bend;
+      const aim=arm===casting?p.aim:0;
+      arm.rotation.set(-.29*p.stride*side*(1-aim)-1.58*aim,0,side*(.16-.44*aim));
+      arm.rotation.x=THREE.MathUtils.lerp(arm.rotation.x,-1.30,p.arms);
+      arm.rotation.z=THREE.MathUtils.lerp(arm.rotation.z,-side*.30,p.arms);
+      arm.scale.y=1;
+      if(p.reach){
+        // Bring both hands to the viewer's shoulders and maintain contact during the lift.
+        grip.set(-side*.22,p.height-.09+.33*Math.sin(Math.PI*p.reach),3.54+p.carry);
+        torso.worldToLocal(grip).sub(arm.position);
+        arm.scale.y=THREE.MathUtils.lerp(1,grip.length()/.733,p.reach);
+        grip.normalize();
+        arm.quaternion.slerp(reachQ.setFromUnitVectors(down,grip),p.reach);
+      }
     }
+    ring.visible=gem.visible=p.flight<1;
     const glow=p.flight<0 ? 1 : Math.max(0,1-4*p.flight);
     gem.scale.setScalar(.24+.72*p.aim*glow);
     if(dart.visible){
-      gem.getWorldPosition(origin);
       dart.position.lerpVectors(origin,target,p.flight);
       dart.lookAt(target);
     }
   }
+  // Freeze the release point even if a slow frame skips the exact launch time.
+  pose({...capturePoseAt(MAFIA_CAPTURE.release),flight:-1});
+  gem.getWorldPosition(origin);
   pose(null);
   return {pose,actor,dart,doors};
 }

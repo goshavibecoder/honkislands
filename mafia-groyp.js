@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {batchRideMeshes} from './ride-performance.js?v=59';
 import {createGroypSantaHat} from './mafia-holiday.js?v=186';
-import {MAFIA_RULES} from './mafia-combat.js?v=186';
-import {mafiaStepAhead,MAFIA_ENEMY_RULES} from './mafia-ai.js?v=144';
+import {MAFIA_RULES} from './mafia-combat.js?v=187';
+import {mafiaStepAhead,MAFIA_ENEMY_RULES} from './mafia-ai.js?v=187';
 import {createKalashnikov} from './mafia-weapon.js?v=127';
 const clamp=t=>THREE.MathUtils.clamp(t,0,1),ease=t=>{t=clamp(t);return t*t*(3-2*t)};
 const Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
@@ -63,6 +63,11 @@ export function prepareMafiaGroyp(enemy,source,m){
   if(turning||model.clock<lastClock||model.phase==='wake'||(!defeated&&wasDefeated)||(model.phase==='fight'&&speed<.18)){gaitOrigin=distance;for(const leg of feet)leg.ready=false}lastClock=model.clock;wasDefeated=defeated;const cycle=(distance-gaitOrigin)/.48;
   if(!defeated)dropReady=false;for(const [bone,r] of rest)bone.quaternion.copy(r);
   body.position.set(0,.68-.125*walk+.008*Math.cos(cycle*4*Math.PI)*walk,0);body.rotation.set(0,0,.018*Math.sin(cycle*2*Math.PI)*walk);
+  if(!defeated&&model.hitFlash>0){
+   const flinch=Math.sin(Math.PI*clamp(model.hitFlash/.14));
+   body.position.z-=.038*flinch;
+   body.rotation.z+=.048*flinch*(model.hitSide||1);
+  }
   if(defeated){body.position.y=.68-.255*kneel;body.rotation.set(-.13*Math.sin(Math.PI*ease(t/.4))+.16*kneel,0,-.065*kneel+.045*Math.sin(t*18)*(1-kneel))}
   body.updateWorldMatrix(true,true);enemy.getWorldQuaternion(worldQ);
   for(const leg of feet){

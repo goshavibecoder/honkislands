@@ -18,7 +18,7 @@ test('Groyp flanks a camper after hearing a shot, but never fires through the bl
  assert.ok(flanking&&found);assert.ok(shots>0);assert.ok(Math.hypot(m.enemy.x,m.enemy.z+5.05)>1);
 });
 test('aim has a reaction window and a locked burst can be dodged rather than tracking every movement',()=>{
- const m=fight();for(let i=0;i<300&&!m.target;i++)m.update(1/60);assert.ok(m.warning>.7);const target={...m.target},health=m.health;m.move(-1.5,0);advance(m,.4);assert.deepEqual(m.target,target);assert.equal(m.health,health);advance(m,.5);assert.equal(m.health,health);
+ const m=fight();for(let i=0;i<300&&!m.target;i++)m.update(1/60);assert.ok(m.warning>.7);const target={...m.target},health=m.health;m.move(0,-1.5);advance(m,.4);assert.deepEqual(m.target,target);assert.equal(m.health,health);advance(m,.5);assert.equal(m.health,health);
 });
 test('getting behind cover cancels aim and does not reveal subsequent silent movement through the crate',()=>{
  const m=fight();for(let i=0;i<300&&!m.target;i++)m.update(1/60);assert.ok(m.target);m.enemy.x=-2.6;m.enemy.z=-5.05;m.player.x=-2.6;m.player.z=3.2;m.player.y=.94;
@@ -70,4 +70,32 @@ test('holding fire at Groyp cannot stun-lock him and he answers with sustained a
   }
   assert.ok(shots>=24,`${hz} Hz: ${shots} shots`);assert.ok(longest>=10,`${hz} Hz: longest automatic burst was ${longest}`);
  }
+});
+
+test('moving closer along a locked line still counts; stepping aside prompts a fresh warning',()=>{
+ const m=fight();
+ while(!m.target)m.update(1/60);
+ const {player:p,enemy:e}=m;
+ m.move((e.x-p.x)*.3,(e.z-p.z)*.3);
+ const before=m.health;
+ advance(m,.9);
+ assert.ok(m.health<before);
+
+ const dodge=fight();
+ while(!dodge.target)dodge.update(1/60);
+ dodge.move(0,-1.5);
+ advance(dodge,1.55);
+ assert.ok(dodge.warning>0);
+ assert.equal(dodge.opponent.shotNumber,4);
+});
+
+test('a wounded Groyp moves laterally while the warning stays locked',()=>{
+ const m=fight();
+ m.enemyHealth=72;
+ while(!m.target)m.update(1/60);
+ const {x,z}=m.enemy,target={...m.target};
+ assert.ok(m.warning>=.6&&m.warning<MAFIA_ENEMY_RULES.aim);
+ advance(m,.3);
+ assert.ok(Math.hypot(x-m.enemy.x,z-m.enemy.z)>.2);
+ assert.deepEqual(m.target,target);
 });
