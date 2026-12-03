@@ -107,3 +107,45 @@ test('driver sleeve cross sections retain volume when adjacent joints rotate in 
  const point=mesh.getVertexPosition(0,new THREE.Vector3());assert.ok(Math.abs(point.length()-1)<1e-6,'the sleeve collapses under joint blending');assert.ok(mesh.getVertexPosition(1,new THREE.Vector3()).distanceTo(new THREE.Vector3(1,0,0))<1e-6,'the torso must keep its ordinary skinning');
  mesh.skeleton.dispose();g.dispose();mesh.material.dispose();
 });
+
+test('summit purchases are reusable and mounting requires a separate confirmation',async()=>{
+ const {mountSummitStore}=await import(moduleURL(new URL('../summit-store.js',import.meta.url)));
+ class Element{
+  children=[];nodes={};classList={add(){},remove(){}};
+  setAttribute(){} remove(){}
+  append(el){this.children.push(el)}
+  querySelector(s){return this.nodes[s]??=new Element()}
+ }
+ const host=new Element(),home=new THREE.Group(),rider=createSkiHonk(home,{original:template});
+ const doc=globalThis.document,win=globalThis.window;
+ globalThis.document={createElement:()=>new Element(),getElementById:()=>host};
+ globalThis.window=new EventTarget();
+ const rides=[],viewer={camera:{aspect:.47},renderer:{domElement:{clientHeight:760},render(){}},
+  clearWalkInput(){},loadGroypActor:async()=>new THREE.Mesh(new THREE.BoxGeometry())};
+ const shop=mountSummitStore(viewer,rider,id=>rides.push(id));
+ const ui=host.children[0].nodes;
+ try{
+  for(const [i,id] of ['board','skis','sled'].entries()){
+   await shop.open();
+   ui.nav.children[i].onclick();
+   ui['.shop-confirm'].onclick();
+   shop.render(2);
+   assert.equal(rides.length,i);
+   assert.equal(rider.actor.group.visible,false);
+   assert.equal(rider.group.position.y,0);
+   shop.close();
+   await shop.open();
+   assert.match(ui['.shop-confirm'].textContent,/^Take /);
+   ui['.shop-confirm'].onclick();shop.render(2);
+   ui['.shop-confirm'].onclick();shop.render(.5);
+   assert.equal(rider.actor.group.visible,true);
+   shop.render(1);
+   assert.equal(rides[i],id);
+   assert.equal(rider.group.parent,home);
+  }
+  assert.equal(ui.output.textContent,'0 coins');
+ }finally{
+  shop.dispose();rider.dispose();
+  globalThis.document=doc;globalThis.window=win;
+ }
+});

@@ -3,7 +3,7 @@ import {replaceWorldOriginalHonks} from './original-honk-world.js?v=176';
 import {loadArenaOriginalHonk} from './arena-original-honk.js?v=172';
 import {prepareHonkNews} from './honk-news.js?v=180';
 import {mountMafiaEncounter} from './mafia-encounter.js?v=187';
-import {mountDesktopControls} from './desktop-controls.js?v=157';
+import {mountDesktopControls} from './desktop-controls.js?v=189';
 import {mountCastleGreeting} from './castle-greeting.js?v=123';
 import {createAssetCache,fetchAssetBytes,fetchAssetJSON,fetchGzipJSON,loadCompressedScene} from './asset-loader.js?v=116';
 import * as THREE from 'three';
@@ -21,8 +21,8 @@ import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
 import {createArcadeTargets} from './arcade-links.js?v=8';
 import {WalkPhysics,createGalleryCollision,createFloorIndex} from './walk-physics.js?v=150';
 import {prepareMountainSnow} from './mountain-snow.js?v=138';
-import {createSkiHonk} from './ski-honk.js?v=180';
-import {mountMountainSki} from './mountain-ski.js?v=140';
+import {createSkiHonk} from './ski-honk.js?v=189';
+import {mountMountainSki} from './mountain-ski.js?v=189';
 import {rebuildMountainStairs} from './mountain-stairs.js?v=152';
 import {repairLandingPad} from './landing-pad.js?v=19';
 import {addClownHelicopter} from './clown-helicopter.js?v=59';
@@ -143,6 +143,7 @@ export class IslandViewer {
  canStand(x,z,floor){if(this.castleGreeting&&!this.castleGreeting.canStand(x,z,floor))return false;if(this.architectureCollision&&!this.architectureCollision.canStand(x,z,floor,this.config.eye))return false;if(this.islandTransportWorld&&!this.islandTransportWorld.canStand(x,z,floor))return false;if(this.arenaCircus&&!this.arenaCircus.canStand(x,z,floor,this.config.eye))return false;if(this.gallery&&!this.gallery.canStand(x,z,floor))return false;const r=.17,lo=floor+.22,hi=floor+this.config.eye-.12;for(const b of this.boxes){if(hi>b.min.y&&lo<b.max.y&&x>b.min.x-r&&x<b.max.x+r&&z>b.min.z-r&&z<b.max.z+r)return false}return true}
  stepTo(x,z){if(this.physics){const floor=this.physics.step(x,z,this.foot);if(floor===null)return false;this.camera.position.x=x;this.camera.position.z=z;this.foot=floor;return true}const floor=this.floorAt(x,z,this.foot+.49,1.2);if(floor===null||floor-this.foot>.48||this.foot-floor>.65||!this.canStand(x,z,floor))return false;this.camera.position.x=x;this.camera.position.z=z;this.foot=floor;return true}
  tick(time){this.frame=0;if(!this.active)return;const dt=Math.min((time-(this.previous||time))/1000,.08);this.previous=time;this.renderQuality?.update(dt);
+  if(this.mountainSki?.renderShop?.(dt)){this.frame=requestAnimationFrame(t=>this.tick(t));return}
   if(this.mafiaFight?.active){this.honkNews?.update(0,this);this.mafiaFight.update(dt);this.desktopControls?.update(dt);this.renderer.render(this.mafiaFight.active?this.mafiaFight.scene:this.scene,this.camera);this.frame=requestAnimationFrame(t=>this.tick(t));return}
 
   const skiing=this.mountainSki?.active;this.mountainSki?.update(dt);

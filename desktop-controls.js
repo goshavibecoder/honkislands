@@ -20,7 +20,7 @@ export function mountDesktopControls(viewer,{document=globalThis.document,window
  const now=()=>window.performance.now(),locked=()=>document.pointerLockElement===canvas;
  const visible=element=>!!element&&!element.disabled&&!element.closest('[hidden]')&&element.getClientRects().length>0;
  const find=selector=>{const element=world.querySelector(selector);return visible(element)?element:null};
- const modalOpen=()=>viewer.balloonTravel?.mapOpen||!!find('.lift-menu');
+ const modalOpen=()=>viewer.mountainSki?.shopping||viewer.balloonTravel?.mapOpen||!!find('.lift-menu');
  const cinematic=()=>viewer.castleGreeting?.active||viewer.knockoutRecovery?.active||viewer.wardrobeAmbush?.active||viewer.balloonTravel?.active||viewer.mafiaFight?.active&&!viewer.mafiaFight.fighting;
  const canLook=()=>viewer.active&&viewer.mode==='walk'&&!cinematic()&&!modalOpen()&&help.hidden;
  const canKeepLock=()=>viewer.active&&viewer.mode==='walk'&&!modalOpen()&&help.hidden&&!document.hidden&&viewer.mafiaFight?.model?.phase!=='lost';
@@ -71,7 +71,7 @@ export function mountDesktopControls(viewer,{document=globalThis.document,window
   if(action){promptText.textContent=action.label;prompt.hidden=false}
  }
  function keydown(e){
-  if(!viewer.active||cinematic()||e.altKey||e.ctrlKey||e.metaKey||editable(e.target))return;
+  if(!viewer.active||viewer.mountainSki?.shopping||cinematic()||e.altKey||e.ctrlKey||e.metaKey||editable(e.target))return;
   if(e.code==='KeyH'){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)showHelp(help.hidden);return}
   if(!help.hidden){if(movement.test(e.code)){e.preventDefault();e.stopImmediatePropagation()}return}
   if(modalOpen()||cinematic()||viewer.mode!=='walk')return;

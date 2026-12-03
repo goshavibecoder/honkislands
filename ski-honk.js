@@ -1,3 +1,4 @@
+import {makeSummitGear} from './summit-gear.js?v=189';
 import {createOriginalHonkActor} from './original-honk-actors.js?v=180';
 import * as THREE from 'three';
 import {createHonkKartDriver} from './kart-driver.js?v=180';
@@ -54,11 +55,86 @@ export function createSkiHonk(parent,headData){
  if(!headData?.original)return createLegacySkiHonk(parent,headData);
  const board=createLegacySkiHonk(parent,null),actor=createOriginalHonkActor(headData.original,{height:1.55,name:'Original_uploaded_HONK_snowboarder'}),deck=board.board.parent;
  board.head.removeFromParent();board.body.removeFromParent();for(const leg of board.legs)for(const key of ['upper','lower','hipJoint','kneeJoint'])leg[key].removeFromParent();for(const arm of board.arms)for(const key of ['elbow','hand','joint','upper','forearm'])arm[key].removeFromParent();for(const binding of board.bindings)binding.boot.removeFromParent();deck.add(actor.group);actor.group.rotation.y=Math.PI/2;
- const oldPose=board.pose;
- function pose(position,yaw,speed,turn,slope=0,state={}){
-  oldPose(position,yaw,speed,turn,slope,state);actor.reset();const crouch=Math.min(1,(state.airborne?.65:Math.min(1,speed/10)*.38)+(state.landing||0)*.7),lean=turn*Math.min(1,speed/5)*.14;actor.group.position.set(lean,.141,0);actor.bones.root.position.y-=crouch*.07;
-  for(const sign of [-1,1]){const target=new THREE.Vector3(sign*.31,.141+.045*actor.height,-.035).sub(new THREE.Vector3(0,actor.group.position.y,0)).divideScalar(actor.height);actor.leg(sign,target);const shoulder=actor.bones['shoulder'+sign],spread=.12+Math.min(1,speed/12)*.055+(state.airborne?.055:0)+sign*turn*.025;shoulder.rotation.set(-.08-crouch*.035,0,sign*spread)}
-  actor.mesh.updateMatrixWorld(true);
+ const boardParts=deck.children.filter(o=>o!==actor.group&&o!==board.powder);
+ const {skis,sled,poles,runners,ropes}=makeSummitGear(deck);
+ let kind='board';
+ function select(value){
+  kind=value;
+  boardParts.forEach(o=>o.visible=kind==='board');
+  skis.visible=kind==='skis';sled.visible=kind==='sled';
  }
- pose(new THREE.Vector3(),0,0,0);return {...board,actor,head:actor.head,body:actor.group,pose,dispose(){board.dispose();actor.dispose()}};
+ const foot=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+ function pose(position,yaw,speed,turn,slope=0,state={}){
+  const edging=state.edge??turn,pace=Math.min(1,speed/8);
+  board.pose(position,yaw,speed,edging,slope,state);
+  const seated=kind==='sled',sideways=kind==='board';
+  const carve=edging*Math.min(1,speed/3),time=state.clock||0;
+  const pump=Math.sin(time*6.5),air=state.airborne?Math.min(1,(state.airHeight??1)*3):0;
+  const tuck=Math.min(1,.18+pace*.31+(state.push||0)*.21+Math.abs(carve)*.21+
+    air*.39+(state.landing||0)*.65+.062*pace*pump);
+  const mount=state.mount??1,hop=Math.sin(Math.PI*mount);
+  actor.reset();
+  actor.group.visible=!state.display;
+  actor.group.rotation.y=sideways?Math.PI/2:0;
+  actor.group.position.set(0,seated?.37-actor.seatRestMin*actor.height:sideways?.141:.11,seated?-.22:0);
+  const {root,spine,head}=actor.bones;
+  const shift=carve*(seated?.024:.06);
+  root.position.x+=sideways?.012*pace: -shift;
+  root.position.z+=sideways?-shift:seated?0:-.044*tuck;
+  root.rotation.set(sideways?-.12*carve:0,0,sideways?.045*tuck:seated?0:.093*carve);
+  root.position.y-=seated?0:.115*tuck;
+  deck.rotation.z=carve*(sideways?.23:seated?.032:.067);
+  spine.rotation.set(seated?.15+.1*pace:sideways?.095+.17*shift:.10+.25*tuck,
+    sideways?-.34+.065*pump*pace:-.11*carve,
+    sideways?.10*tuck:carve*(seated?.27:.18));
+  head.rotation.set(-spine.rotation.x*.73,sideways?-.46-.20*carve:-.22*carve,-spine.rotation.z*.42);
+  for(const sign of [-1,1]){
+   const i=sign===-1?0:1;
+   const slide=.09*sign*(carve+pump*(state.push||0)*.6);
+   runners[i].position.z=slide;
+   if(sideways)foot.set(sign*.31,.045*actor.height,-.035);
+   else if(seated)foot.set(sign*.15,.131+.045*actor.height-actor.group.position.y,.32);
+   else foot.set(sign*.168,.045*actor.height,slide+.04);
+   foot.divideScalar(actor.height);
+   if(mount<1)foot.lerp(actor.rest['ankle'+sign],1-mount);
+   actor.leg(sign,foot);
+   const shoulder=actor.bones['shoulder'+sign];
+   if(sideways){
+    const balance=Math.min(time*2,1)*(.23*pace+.31*air+.17*Math.abs(carve));
+    shoulder.rotation.set(-.14+.17*sign*carve-.12*pace*Math.sin(time*3+sign),0,
+      sign*Math.min(.97,.14+.09*pace+.044*air+.035*sign*carve+.24*hop+balance));
+   }else{
+    shoulder.rotation.set(seated?-.77-.21*sign*carve:-.56+.41*pump*sign*pace,
+     0,sign*(seated?.04:.15+.12*air));
+   }
+   poles[i].visible=!state.display;
+  }
+  if(mount<1){
+   actor.group.position.x+=.73*(1-mount);
+   actor.group.position.y=actor.group.position.y*mount+.46*hop;
+   actor.group.rotation.y-=.56*(1-mount);
+  }
+  actor.mesh.updateMatrixWorld(true);
+  if(seated){
+   for(const [i,{rope,anchor}] of ropes.entries()){
+    rope.visible=!state.display&&mount>.86;
+    if(!rope.visible)continue;
+    const grip=deck.worldToLocal(actor.hand(i?1:-1));
+    rope.position.lerpVectors(anchor,grip,.5);
+    rope.scale.y=grip.distanceTo(anchor);
+    rope.quaternion.setFromUnitVectors(up,grip.sub(anchor).normalize());
+   }
+  }
+  if(kind==='skis'&&!state.display){
+   for(const sign of [-1,1]){
+    const pole=poles[sign===-1?0:1];
+    pole.position.copy(deck.worldToLocal(actor.hand(sign)));
+    pole.rotation.set(Math.acos(THREE.MathUtils.clamp((pole.position.y-.03)/.88,0,1))+
+      .12*(1+sign*pump)*pace+.16*air,0,sign*.11);
+   }
+  }
+ }
+ select(kind);
+ pose(new THREE.Vector3(),0,0,0);
+ return {...board,actor,select,head:actor.head,body:actor.group,pose,dispose(){board.dispose();actor.dispose()}};
 }

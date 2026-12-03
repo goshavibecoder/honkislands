@@ -5,7 +5,7 @@ export class SnowboardMotion{
   this.route=route;this.canStand=canStand;this.widthAt=widthAt;this.distances=[0];
   for(let i=1;i<route.length;i++)this.distances.push(this.distances[i-1]+Math.hypot(route[i].x-route[i-1].x,route[i].z-route[i-1].z));this.reset();
  }
- reset(){this.clock=0;this.segment=0;this.progress=this.speed=this.turn=this.warning=this.landing=this.verticalSpeed=this.airHeight=this.jumpCooldown=0;this.airborne=this.jumpHeld=this.finished=false;this.position={...this.route[0]};this.groundY=this.position.y;this.lastGround={...this.position};this.airVX=this.airVZ=0;this.yaw=Math.atan2(this.route[1].x-this.position.x,this.route[1].z-this.position.z);return this}
+ reset(){this.edge=this.push=0;this.clock=0;this.segment=0;this.progress=this.speed=this.turn=this.warning=this.landing=this.verticalSpeed=this.airHeight=this.jumpCooldown=0;this.airborne=this.jumpHeld=this.finished=false;this.position={...this.route[0]};this.groundY=this.position.y;this.lastGround={...this.position};this.airVX=this.airVZ=0;this.yaw=Math.atan2(this.route[1].x-this.position.x,this.route[1].z-this.position.z);return this}
  nearest(x,z){
   let best=null;
   for(let i=Math.max(0,this.segment-32);i<Math.min(this.route.length-1,this.segment+33);i++){
@@ -21,14 +21,17 @@ export class SnowboardMotion{
   let request=jump&&!this.jumpHeld;this.jumpHeld=jump;let left=clamp(dt,0,.1);
   while(left>1e-8&&!this.finished){
    const step=Math.min(left,1/120);left-=step;this.clock+=step;this.warning=Math.max(0,this.warning-step);this.jumpCooldown=Math.max(0,this.jumpCooldown-step);this.landing=Math.max(0,this.landing-step*3.5);this.turn=clamp(steer,-1,1);
-   this.yaw-=this.turn*(this.airborne?1.1:3.3/(1+this.speed*.035))*step;
+   const sled=this.kind==='sled',skis=this.kind==='skis';
+   this.edge+=(this.turn-this.edge)*(1-Math.exp(-step*(sled?5:11)));
+   this.push+=(clamp(drive,0,1)-this.push)*(1-Math.exp(-step*7));
+   this.yaw-=(sled?this.edge*.91:skis?this.turn*1.12:this.turn)*(this.airborne?1.1:3.3/(1+this.speed*.035))*step;
    const here=this.nearest(this.position.x,this.position.z),alignment=here.dx*Math.sin(this.yaw)+here.dz*Math.cos(this.yaw),braking=brake||drive<-.15;
    if(!this.airborne){
-    const acceleration=braking?-13:.65+Math.max(0,drive)*2.8+here.slope*alignment*7-this.speed*.18-this.speed*this.speed*.025-Math.abs(this.turn)*this.speed*.12,limit=this.speedLimit(here);
+    const acceleration=braking?-13:.65+Math.max(0,drive)*(sled?2.05:skis?3.22:2.8)+here.slope*alignment*7-this.speed*.18-this.speed*this.speed*.025-Math.abs(this.turn)*this.speed*.12,limit=this.speedLimit(here);
     this.speed=Math.max(0,this.speed+acceleration*step);this.speed=this.speed>limit?Math.max(limit,this.speed-step*9):this.speed;
    }else this.speed=Math.max(0,this.speed-step*.08);
    if(request&&!this.airborne&&this.jumpCooldown===0){
-    const impulse=2+Math.min(this.speed,10.8)*.38;this.verticalSpeed=impulse-here.slope*alignment*this.speed;this.airVX=Math.sin(this.yaw)*this.speed;this.airVZ=Math.cos(this.yaw)*this.speed;this.airborne=true;this.takeoffSpeed=this.speed;this.jumpCooldown=.25;
+    const impulse=(2+Math.min(this.speed,10.8)*.38)*(sled?.69:1);this.verticalSpeed=impulse-here.slope*alignment*this.speed;this.airVX=Math.sin(this.yaw)*this.speed;this.airVZ=Math.cos(this.yaw)*this.speed;this.airborne=true;this.takeoffSpeed=this.speed;this.jumpCooldown=.25;
    }request=false;
    if(this.airborne){const ease=1-Math.exp(-.65*step);this.airVX+=(Math.sin(this.yaw)*this.speed-this.airVX)*ease;this.airVZ+=(Math.cos(this.yaw)*this.speed-this.airVZ)*ease}
    let x=this.position.x+(this.airborne?this.airVX:Math.sin(this.yaw)*this.speed)*step,z=this.position.z+(this.airborne?this.airVZ:Math.cos(this.yaw)*this.speed)*step,next=this.nearest(x,z);
