@@ -21,7 +21,7 @@ export function mountDesktopControls(viewer,{document=globalThis.document,window
  const visible=element=>!!element&&!element.disabled&&!element.closest('[hidden]')&&element.getClientRects().length>0;
  const find=selector=>{const element=world.querySelector(selector);return visible(element)?element:null};
  const modalOpen=()=>viewer.mountainSki?.shopping||viewer.balloonTravel?.mapOpen||!!find('.lift-menu');
- const cinematic=()=>viewer.castleGreeting?.active||viewer.knockoutRecovery?.active||viewer.wardrobeAmbush?.active||viewer.balloonTravel?.active||viewer.mafiaFight?.active&&!viewer.mafiaFight.fighting;
+ const cinematic=()=>viewer.lostSignal?.cinematic||viewer.castleGreeting?.active||viewer.knockoutRecovery?.active||viewer.wardrobeAmbush?.active||viewer.balloonTravel?.active||viewer.mafiaFight?.active&&!viewer.mafiaFight.fighting;
  const canLook=()=>viewer.active&&viewer.mode==='walk'&&!cinematic()&&!modalOpen()&&help.hidden;
  const canKeepLock=()=>viewer.active&&viewer.mode==='walk'&&!modalOpen()&&help.hidden&&!document.hidden&&viewer.mafiaFight?.model?.phase!=='lost';
  const stopFire=()=>{const fight=viewer.mafiaFight;if(fight?.stopFiring)fight.stopFiring();else fight?.setFireHeld?.(false)};
@@ -39,13 +39,13 @@ export function mountDesktopControls(viewer,{document=globalThis.document,window
  function toggleMouse(){if(locked())release();else void requestMouse()}
  function buttonAction(selector,{freeCursor=false}={}){const button=find(selector);return button?{label:button.textContent.replace(/✦|⚡/g,'').trim(),run(){if(freeCursor)release();viewer.clearWalkInput();button.click()}}:null}
  function currentAction(){
-  if(!canLook()||viewer.mafiaFight?.active)return null;
+  if(!canLook()||viewer.lostSignal?.active||viewer.mafiaFight?.active)return null;
   if(viewer.mountainSki?.active)return buttonAction('.ski-exit');
   if(viewer.islandTransport?.active)return buttonAction('.ride-exit');
   if(viewer.helicopterFlight?.active)return buttonAction('.heli-land');
   if(viewer.galleryLift?.active)return null;
   const rect=canvas.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2,game=viewer.gameAt(x,y);
-  if(game)return {label:game.title||'Interact',run(){if(!['wardrobe-open','honk','honk-news'].includes(game.action))release();viewer.clearWalkInput();viewer.launchGame(x,y)}};
+  if(game)return {label:game.title||'Interact',run(){if(!['wardrobe-open','honk','honk-news','lost-signal'].includes(game.action))release();viewer.clearWalkInput();viewer.launchGame(x,y)}};
   // Only buttons already offered by the nearby transport can be activated.
   for(const selector of ['.ski-start','.heli-board','.ride-board','.ride-board-fast','.lift-toggle','.balloon-open']){const next=buttonAction(selector,{freeCursor:['.lift-toggle','.balloon-open'].includes(selector)});if(next)return next}
   return null;

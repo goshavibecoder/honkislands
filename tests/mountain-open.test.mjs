@@ -38,6 +38,36 @@ for(const slug of ['goat-mountain','arcade-district','citadel','carnival','arena
  }
  if(['carnival','honkhub','goat-mountain'].includes(slug)){const models=[];v.root.traverse(o=>{if(o.isMesh&&o.name.endsWith('Original_uploaded_model'))models.push(o)});assert.equal(models.length,{carnival:3,honkhub:1,'goat-mountain':0}[slug]);for(const mesh of models){assert.equal(mesh.geometry.index.count/3,378840);assert.ok(mesh.material.normalMap&&mesh.material.roughnessMap)}}
  if(slug==='goat-mountain'){assert.ok(v.root.getObjectByName('Original_uploaded_HONK_snowboarder'),'snowboarder retains the new model');assert.ok(v.staticGroup.children.some(o=>/Museum HONK/.test(o.material?.name||'')),'mountain statues retain their original materials')}
+ if(slug==='arcade-district'){
+  const {WalkMotion}=await import('../walk-motion.js');
+  v.motion=new WalkMotion();v.active=true;
+  for(let z=4;z>=-2.4;z-=.08)assert.ok(v.stepTo(.6,z));
+  assert.ok(v.stepTo(1.35,-2.63));
+  v.camera.lookAt(2.125,1.478,-4.31);
+  assert.equal(v.gameAt(75,75)?.action,'lost-signal');
+  const start=v.camera.position.clone(),rotation=v.camera.quaternion.clone(),fov=v.camera.fov;
+  v.launchGame(75,75);
+  const game=v.lostSignal;
+  assert.ok(game.cinematic);
+  for(let i=0;i<40;i++)game.render(.05);
+  assert.ok(game.active&&!game.cinematic);
+  assert.equal(v.gameAt(75,75),null,'the arcade cannot be clicked from inside the game');
+  v.keys.add('KeyW');game.render(.07);assert.ok(v.camera.position.z<6.95);
+  v.clearWalkInput();
+  v.camera.position.set(-5.55,1.48,2.9);game.render(.02);
+  v.camera.position.set(.55,1.48,.2);game.render(.02);
+  assert.equal(v.camera.position.z,6.95,'ghost returns player to the entrance');
+  for(const [x,z] of [[5.55,2.9],[0,-6.65],[0,8.24]]){
+   v.camera.position.set(x,1.48,z);game.render(.02);
+  }
+  assert.ok(game.cinematic,'all three cells still count after a ghost encounter');
+  for(let i=0;i<50;i++)game.render(.05);
+  assert.equal(game.active,false);
+  assert.ok(v.camera.position.equals(start)&&v.camera.quaternion.angleTo(rotation)<.00001);
+  v.launchGame(75,75);game.render(.07);game.cancel();
+  assert.equal(v.camera.fov,fov);
+  assert.ok(v.camera.position.equals(start));
+ }
  if(slug==='arcade-district'){assert.equal(v.islandTransportWorld.cars.length,2);for(const car of v.islandTransportWorld.cars){assert.ok(car.driver.mesh.isSkinnedMesh);assert.equal(car.driver.mesh.geometry.index.count/3,378840);assert.ok(car.driver.mesh.material.normalMap)}}
  if(slug==='arena'){assert.equal(v.arenaCircus.arrival.uploadedActors.length,10);for(const actor of v.arenaCircus.arrival.uploadedActors)assert.equal(actor.mesh.geometry.index.count/3,378840);const original=v.root.getObjectByName('Arena_original_uploaded_HONK');assert.ok(original,'original upload survives scene batching');let triangles=0;original.traverse(o=>{if(o.isMesh&&!o.userData.arenaOriginalHonkHit){triangles+=o.geometry.index.count/3;assert.ok(o.material.normalMap&&o.material.roughnessMap)}});assert.equal(triangles,378840);assert.ok(v.arenaCrowd.sources.honk.originalUpload,'HONK audience uses the full original model');assert.equal(v.arenaCrowd.sources.honk.geometry.index.count/3,378840);assert.ok(v.arenaCrowd.coveredSeats.length>0)}
  if(slug==='honkhub'){

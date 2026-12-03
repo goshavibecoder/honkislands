@@ -193,6 +193,7 @@ function snowfall(profile) {
       }`});
   const points=new THREE.Points(geometry,material);
   points.name='Outdoor snowfall'; points.frustumCulled=false; points.visible=!reduced;
+  points.raycast=()=>{}; // Weather particles must never block interaction rays.
   return {points,update(dt,viewport){uniforms.t.value+=dt;uniforms.viewport.value=viewport;}};
 }
 

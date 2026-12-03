@@ -1,9 +1,9 @@
-import {prepareWinter} from './winter-world.js?v=184';
+import {prepareWinter} from './winter-world.js?v=190';
 import {replaceWorldOriginalHonks} from './original-honk-world.js?v=176';
 import {loadArenaOriginalHonk} from './arena-original-honk.js?v=172';
 import {prepareHonkNews} from './honk-news.js?v=180';
 import {mountMafiaEncounter} from './mafia-encounter.js?v=187';
-import {mountDesktopControls} from './desktop-controls.js?v=189';
+import {mountDesktopControls} from './desktop-controls.js?v=190';
 import {mountCastleGreeting} from './castle-greeting.js?v=123';
 import {createAssetCache,fetchAssetBytes,fetchAssetJSON,fetchGzipJSON,loadCompressedScene} from './asset-loader.js?v=116';
 import * as THREE from 'three';
@@ -18,6 +18,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
+import {mountLostSignal} from './lost-signal.js?v=190';
 import {createArcadeTargets} from './arcade-links.js?v=8';
 import {WalkPhysics,createGalleryCollision,createFloorIndex} from './walk-physics.js?v=150';
 import {prepareMountainSnow} from './mountain-snow.js?v=138';
@@ -113,6 +114,10 @@ export class IslandViewer {
   this.boxes=this.manifest.collisionBoxes.map(([lo,hi])=>new THREE.Box3(new THREE.Vector3(...lo),new THREE.Vector3(...hi)));this.boxes.push(...this.winter.extraBoxes,...(this.arenaCircus?.extraBoxes||[]),...(this.arenaCrowd?.extraBoxes||[]),...(this.gallery?.extraBoxes||[]),...(this.helicopter?.extraBoxes||[]),...(this.antiqueRoom?.extraBoxes||[]),...(this.honkNews?.extraBoxes||[]));this.bounds=this.antiqueRoom?.bounds.clone()||new THREE.Box3(new THREE.Vector3(...this.manifest.bounds[0]),new THREE.Vector3(...this.manifest.bounds[1]));
   this.floorIndex=['carnival','goat-mountain','arena'].includes(slug)?createFloorIndex(this.nav,{doubleSided:slug==='arena',minNormalY:slug==='goat-mountain'?.3:.5}):null;
   for(const extension of [this.islandTransportWorld,this.balloonWorld,this.groypAir,this.mountainSnow].filter(Boolean)){this.boxes.push(...extension.extraBoxes);this.bounds.union(extension.bounds)}
+  if(slug==='arcade-district'){
+   this.lostSignal=mountLostSignal(this);
+   this.boxes.push(this.lostSignal.bounds);
+  }
   const Physics=slug==='goat-mountain'?MountainWalkPhysics:WalkPhysics;
   this.physics=['carnival','goat-mountain'].includes(slug)?new Physics({floorAt:(...args)=>this.floorAt(...args),canStand:(...args)=>this.canStand(...args),eye:this.config.eye,collision:this.walkCollision}):null;
   // Reset the lighting on every visit so the mountain's warm circus light
@@ -125,16 +130,16 @@ export class IslandViewer {
   this.renderer.toneMappingExposure=this.config.exposure;this.mountainStorm=slug==='goat-mountain'?mountMountainStorm(this,stormAnchor):null;this.reset();this.setMode('walk');this.galleryLift=this.gallery?mountGalleryLift(this,this.gallery):null;this.helicopterExplosion=this.helicopter?createHelicopterExplosion(this.root):null;this.helicopterFlight=this.helicopter?mountHelicopterFlight(this,this.helicopter,{collision:this.helicopterCollision,effects:this.helicopterExplosion}):null;this.islandTransport=this.islandTransportWorld?mountIslandTransport(this,this.islandTransportWorld):null;this.balloonTravel=this.balloonWorld?mountBalloonTravel(this,this.balloonWorld):null;this.knockoutRecovery=slug==='arena'?mountKnockoutRecovery(this):null;this.mountainSki=this.mountainSnow?mountMountainSki(this,this.mountainSnow,createSkiHonk(this.mountainSnow.group,{original:this.originalHonk})):null;this.castleGreeting=slug==='honkhub'?mountCastleGreeting(this):null;this.mafiaFight=slug==='honkhub'?mountMafiaEncounter(this):null;this.resize();progress(.96,'Almost there…');await this.renderer.compileAsync(this.scene,this.camera);await this.mountainStorm?.prepare(this.renderer,this.camera);await this.honkNews?.prepare(this.renderer);this.renderer.render(this.scene,this.camera);progress(1,'Welcome');
  }
  reset(){
-  if(!this.config||!this.nav)return;this.mafiaFight?.cancel();this.castleGreeting?.cancel();this.knockoutRecovery?.cancel();this.wardrobeAmbush?.cancel();this.mountainSki?.cancel();this.balloonTravel?.cancel();this.galleryLift?.cancel();this.helicopterFlight?.cancel();this.islandTransport?.cancel();this.camera.position.fromArray(this.config.spawn);const floor=this.floorAt(this.camera.position.x,this.camera.position.z,this.physics?this.config.spawn[1]-this.config.eye+.43:100,200);this.foot=floor??(this.config.spawn[1]-this.config.eye);this.camera.position.y=this.foot+this.config.eye;
+  if(!this.config||!this.nav)return;this.lostSignal?.cancel();this.mafiaFight?.cancel();this.castleGreeting?.cancel();this.knockoutRecovery?.cancel();this.wardrobeAmbush?.cancel();this.mountainSki?.cancel();this.balloonTravel?.cancel();this.galleryLift?.cancel();this.helicopterFlight?.cancel();this.islandTransport?.cancel();this.camera.position.fromArray(this.config.spawn);const floor=this.floorAt(this.camera.position.x,this.camera.position.z,this.physics?this.config.spawn[1]-this.config.eye+.43:100,200);this.foot=floor??(this.config.spawn[1]-this.config.eye);this.camera.position.y=this.foot+this.config.eye;
   this.physics?.reset();this.mountainStorm?.reset();this.arenaCircus?.arrival.reset({x:this.config.spawn[0],z:this.config.spawn[2]});this.walkPosition=null;this.camera.lookAt(new THREE.Vector3(...this.config.look));this.yaw=this.camera.rotation.y;this.pitch=this.camera.rotation.x;this.motion.reset(this.yaw,this.pitch);this.clearWalkInput();
  }
  clearWalkInput(){const drag=this.drag;this.drag=null;this.keys.clear();this.stick.x=this.stick.y=0;this.motion.stop();this.touchStick?.reset();this.gameTaps?.reset();if(drag){const canvas=this.renderer.domElement;try{if(canvas.hasPointerCapture(drag.id))canvas.releasePointerCapture(drag.id)}catch{}}}
- setMode(mode){if(!this.bounds||this.mode===mode)return;this.mafiaFight?.cancel();this.castleGreeting?.cancel();this.knockoutRecovery?.cancel();this.wardrobeAmbush?.cancel();this.mountainSki?.cancel();this.balloonTravel?.cancel();this.galleryLift?.cancel();this.helicopterFlight?.cancel();this.islandTransport?.cancel();this.clearWalkInput();this.desktopControls?.reset();this.mode=mode;this.controls.enabled=mode==='orbit';document.getElementById('knob').style.transform='';
+ setMode(mode){if(!this.bounds||this.mode===mode)return;this.lostSignal?.cancel();this.mafiaFight?.cancel();this.castleGreeting?.cancel();this.knockoutRecovery?.cancel();this.wardrobeAmbush?.cancel();this.mountainSki?.cancel();this.balloonTravel?.cancel();this.galleryLift?.cancel();this.helicopterFlight?.cancel();this.islandTransport?.cancel();this.clearWalkInput();this.desktopControls?.reset();this.mode=mode;this.controls.enabled=mode==='orbit';document.getElementById('knob').style.transform='';
   if(mode==='orbit'){
    this.walkPosition=this.camera.position.clone();this.walkRotation=this.camera.rotation.clone();const size=this.bounds.getSize(new THREE.Vector3());const center=this.bounds.getCenter(new THREE.Vector3());center.y=Math.max(.8,this.bounds.min.y+size.y*.55);this.controls.target.copy(center);const extent=Math.max(size.x,size.z,size.y*.8);this.camera.position.set(center.x+extent*.92,center.y+extent*.58,center.z+extent*1.25);this.controls.maxDistance=extent*3.8;this.controls.minDistance=extent*.08;this.camera.lookAt(center);this.controls.update();
   }else if(this.walkPosition){this.camera.position.copy(this.walkPosition);this.camera.rotation.copy(this.walkRotation);this.yaw=this.camera.rotation.y;this.pitch=this.camera.rotation.x;this.motion.reset(this.yaw,this.pitch);this.walkPosition=null}
  }
- setActive(value,{suspend=false}={}){this.honkNews?.setActive(value);if(!value){if(!suspend){this.mafiaFight?.cancel();this.castleGreeting?.cancel();this.wardrobeAmbush?.cancel()}this.mountainSki?.cancel();this.mountainStorm?.stop();this.arenaCircus?.stop();this.galleryLift?.cancel();this.helicopterFlight?.cancel();this.islandTransport?.cancel()}this.active=value;if(!value)this.desktopControls?.reset();this.previous=0;this.clearWalkInput();if(value&&!this.frame){this.resize();this.frame=requestAnimationFrame(t=>this.tick(t))}else if(!value&&this.frame){cancelAnimationFrame(this.frame);this.frame=0}}
+ setActive(value,{suspend=false}={}){this.honkNews?.setActive(value);if(!value){if(!suspend){this.lostSignal?.cancel();this.mafiaFight?.cancel();this.castleGreeting?.cancel();this.wardrobeAmbush?.cancel()}this.mountainSki?.cancel();this.mountainStorm?.stop();this.arenaCircus?.stop();this.galleryLift?.cancel();this.helicopterFlight?.cancel();this.islandTransport?.cancel()}this.active=value;if(!value)this.desktopControls?.reset();this.previous=0;this.clearWalkInput();if(value&&!this.frame){this.resize();this.frame=requestAnimationFrame(t=>this.tick(t))}else if(!value&&this.frame){cancelAnimationFrame(this.frame);this.frame=0}}
  floorAt(x,z,top,far=2){
   this.navRay.set(new THREE.Vector3(x,top,z),DOWN);this.navRay.near=0;this.navRay.far=far;
   let floor=null;if(this.floorIndex){const hit=this.floorIndex.rayIntersect(this.navRay.ray);if(hit&&hit.distance<=far)floor=hit.position.y}else floor=this.navRay.intersectObjects(this.padNav?[this.nav,this.padNav]:[this.nav],false)[0]?.point.y??null;
@@ -143,7 +148,7 @@ export class IslandViewer {
  canStand(x,z,floor){if(this.castleGreeting&&!this.castleGreeting.canStand(x,z,floor))return false;if(this.architectureCollision&&!this.architectureCollision.canStand(x,z,floor,this.config.eye))return false;if(this.islandTransportWorld&&!this.islandTransportWorld.canStand(x,z,floor))return false;if(this.arenaCircus&&!this.arenaCircus.canStand(x,z,floor,this.config.eye))return false;if(this.gallery&&!this.gallery.canStand(x,z,floor))return false;const r=.17,lo=floor+.22,hi=floor+this.config.eye-.12;for(const b of this.boxes){if(hi>b.min.y&&lo<b.max.y&&x>b.min.x-r&&x<b.max.x+r&&z>b.min.z-r&&z<b.max.z+r)return false}return true}
  stepTo(x,z){if(this.physics){const floor=this.physics.step(x,z,this.foot);if(floor===null)return false;this.camera.position.x=x;this.camera.position.z=z;this.foot=floor;return true}const floor=this.floorAt(x,z,this.foot+.49,1.2);if(floor===null||floor-this.foot>.48||this.foot-floor>.65||!this.canStand(x,z,floor))return false;this.camera.position.x=x;this.camera.position.z=z;this.foot=floor;return true}
  tick(time){this.frame=0;if(!this.active)return;const dt=Math.min((time-(this.previous||time))/1000,.08);this.previous=time;this.renderQuality?.update(dt);
-  if(this.mountainSki?.renderShop?.(dt)){this.frame=requestAnimationFrame(t=>this.tick(t));return}
+  if(this.lostSignal?.render(dt)||this.mountainSki?.renderShop?.(dt)){this.frame=requestAnimationFrame(t=>this.tick(t));return}
   if(this.mafiaFight?.active){this.honkNews?.update(0,this);this.mafiaFight.update(dt);this.desktopControls?.update(dt);this.renderer.render(this.mafiaFight.active?this.mafiaFight.scene:this.scene,this.camera);this.frame=requestAnimationFrame(t=>this.tick(t));return}
 
   const skiing=this.mountainSki?.active;this.mountainSki?.update(dt);
@@ -164,13 +169,15 @@ export class IslandViewer {
   }else if(this.mode==='walk'&&riding){this.motion.update(dt,0,0,0);this.yaw=this.motion.yaw;this.pitch=this.motion.pitch;this.camera.rotation.set(this.pitch,this.yaw,0,'YXZ')}else if(!greeting&&!recovering&&!ambushed&&!flying&&!transporting&&!ballooning&&!skiing)this.controls.update();for(const mixer of this.mixers||[])mixer.update(dt);this.arenaCrowd?.update(dt,this.camera);this.groypAir?.update(dt,this.mode==='walk'&&!ballooning?this.camera.position:null);this.arenaCircus?.update(dt,this.mode==='walk'?this.camera.position:null);this.winter?.update(dt,this.renderer.domElement.height);this.mountainStorm?.update(dt,this.mode==='walk'?this.camera.position:null);this.antiqueRoom?.updateLighting?.(this.camera.position,this.mode);this.desktopControls?.update(dt);this.honkNews?.update(dt,this);this.renderer.render(this.scene,this.camera);this.frame=requestAnimationFrame(t=>this.tick(t));
  }
  gameAt(clientX,clientY){
+  if(this.lostSignal?.active)return null;
   if(!this.active||this.mafiaFight?.active||this.mafiaFight?.loading||this.castleGreeting?.active||this.knockoutRecovery?.active||this.wardrobeAmbush?.active)return null;
   const r=this.renderer.domElement.getBoundingClientRect();const point=new THREE.Vector2((clientX-r.left)/r.width*2-1,-(clientY-r.top)/r.height*2+1);
   if(this.mode==='walk'&&this.antiqueRoom?.wardrobe?.pick(this.camera,point,[this.staticGroup,this.root].filter(Boolean)))return {action:'wardrobe-open',title:'Open wardrobe'};
   if(this.mode==='walk'){const tv=this.honkNews?.pick(this.camera,point,[this.staticGroup,this.root].filter(Boolean));if(tv)return tv}
   if(this.mode==='walk'&&this.balloonWorld?.canBoard(this.camera.position,this.foot)&&this.groypAir?.pick(this.camera,point))return {action:'balloon-map',title:'GROYP AIR flight desk'};
   if(this.mode==='walk'&&this.balloonWorld?.pick(this.camera,point,this.foot))return {action:'balloon-map',title:'Flight map'};
-  return this.arcadeTargets?.pick(this.camera,point,[this.staticGroup,this.root].filter(Boolean),this.mode==='walk'&&this.slug!=='goat-mountain'?12:Infinity);
+  const blockers=[this.staticGroup,this.root].filter(Boolean);
+  return this.lostSignal?.pick(point,blockers)||this.arcadeTargets?.pick(this.camera,point,blockers,this.mode==='walk'&&this.slug!=='goat-mountain'?12:Infinity);
  }
  launchGame(clientX,clientY){
   if(this.mafiaFight?.active)return this.mafiaFight.shoot();
@@ -178,6 +185,7 @@ export class IslandViewer {
   const game=this.gameAt(clientX,clientY);if(!game)return;
   // An intentional tap on the flight map/basket stops the walker first. A
   // held movement finger or residual velocity must not swallow this action.
+  if(game.action==='lost-signal')return this.lostSignal.begin();
   if(game.action==='honk-news'){this.clearWalkInput();return this.honkNews?.interact(game.control)}
   if(game.action==='balloon-map'){this.clearWalkInput();return this.balloonTravel?.openMap()}
   if(Math.hypot(this.stick.x,this.stick.y)>.05||this.keys.size||Math.hypot(this.motion.vx,this.motion.vz)>.12)return;
@@ -201,6 +209,7 @@ export class IslandViewer {
   const codes={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD'};document.querySelectorAll('[data-move]').forEach(b=>{b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);this.keys.add(codes[b.dataset.move])});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>this.keys.delete(codes[b.dataset.move]))});
  }
  clear(){
+  this.lostSignal?.dispose();this.lostSignal=null;
   this.winter=null;
   this.honkNews?.dispose();this.honkNews=null;
   this.mafiaFight?.dispose();this.mafiaFight=null;

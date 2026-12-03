@@ -1,0 +1,14 @@
+#world.signal-active>:not(#viewport):not(#walk-controls):not(.signal-hud):not(.desktop-help-panel),
+#world.signal-active:not(.signal-playing) #walk-controls,body:has(.signal-active) #music-toggle{display:none!important}
+.signal-hud{position:absolute;inset:0;z-index:12;pointer-events:none;font:700 clamp(13px,2vw,17px) 'IBM Plex Mono',monospace;color:#a1ffe5;background:radial-gradient(transparent 45%,#03142777)}
+.signal-hud[hidden],.signal-guide[hidden]{display:none}
+.signal-shade{position:absolute;inset:0;background:#061019}
+.signal-hud header{position:absolute;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between}
+.signal-hud button,.signal-hud output,.signal-guide,.signal-notice{font:inherit;border:1px solid #518491;background:#071625ef;color:inherit;padding:10px 14px;border-radius:6px}
+.signal-hud button{pointer-events:auto;cursor:pointer;min-height:44px}
+.signal-hud output{white-space:pre}
+.signal-guide{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));right:max(16px,env(safe-area-inset-right));color:#ffdb7c}
+.signal-guide b{display:inline-block;font-size:24px;margin-right:10px;vertical-align:middle}
+.signal-notice{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 54px);left:50%;transform:translateX(-50%);width:max-content;max-width:86%;text-align:center}
+.signal-notice:empty{display:none}
+.signal-hud.signal-danger{background:radial-gradient(transparent 52%,#ba184d80)}
