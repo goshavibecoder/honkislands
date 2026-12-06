@@ -50,18 +50,36 @@ for(const slug of ['goat-mountain','arcade-district','citadel','carnival','arena
   const game=v.lostSignal;
   assert.ok(game.cinematic);
   for(let i=0;i<40;i++)game.render(.05);
+  const hud=doc.getElementById('world').children.find(o=>o.className==='signal-hud');
+  assert.ok(!hud.querySelector('article').hidden);
+  hud.querySelector('article button').onclick();
   assert.ok(game.active&&!game.cinematic);
   assert.equal(v.gameAt(75,75),null,'the arcade cannot be clicked from inside the game');
-  v.keys.add('KeyW');game.render(.07);assert.ok(v.camera.position.z<6.95);
-  v.clearWalkInput();
-  v.camera.position.set(-5.55,1.48,2.9);game.render(.02);
-  v.camera.position.set(.55,1.48,.2);game.render(.02);
-  assert.equal(v.camera.position.z,6.95,'ghost returns player to the entrance');
-  for(const [x,z] of [[5.55,2.9],[0,-6.65],[0,8.24]]){
-   v.camera.position.set(x,1.48,z);game.render(.02);
+  const render=v.renderer.render,aspect=v.camera.aspect;
+  let guard,eye;
+  v.renderer.render=(scene,camera)=>{guard=scene.getObjectByName('Honk night guard');eye=camera};
+  for(const ratio of [.45,1.33,2.18]){
+   v.camera.aspect=ratio;game.render(.02);
+   assert.ok(guard.parent.visible&&eye.position.z>guard.position.z);
+   eye.updateMatrixWorld();
+   const project=(x,y,z)=>new THREE.Vector3(x,y,z).project(eye);
+   const crown=project(guard.position.x,1.5,guard.position.z);
+   for(const x of [-1.56,1.56]){
+    const face=project(x,1.55,-.77);
+    assert.ok(Math.abs(face.x)<1&&face.y>crown.y&&face.y<1);
+   }
   }
-  assert.ok(game.cinematic,'all three cells still count after a ghost encounter');
-  for(let i=0;i<50;i++)game.render(.05);
+  v.camera.aspect=aspect;
+  hud.querySelector('nav').children[1].onclick();
+  game.render(.02);
+  assert.equal(guard.parent.visible,false);
+  v.renderer.render=render;
+  assert.match(hud.querySelector('output').textContent,/CAM 01/);
+  for(let i=0;i<415;i++)game.render(.05);
+  assert.ok(!hud.querySelector('article').hidden,'neglecting the doors ends the shift');
+  hud.querySelector('article button').onclick();
+  assert.equal(hud.querySelector('output').textContent,'00:00');
+  hud.querySelector('.leave-night').onclick();
   assert.equal(game.active,false);
   assert.ok(v.camera.position.equals(start)&&v.camera.quaternion.angleTo(rotation)<.00001);
   v.launchGame(75,75);game.render(.07);game.cancel();

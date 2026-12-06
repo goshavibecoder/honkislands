@@ -1,3 +1,4 @@
+import {createOriginalHonkActor} from './original-honk-actors.js?v=180';
 import * as THREE from 'three';
 import {batchRideMeshes} from './ride-performance.js?v=59';
 
@@ -88,93 +89,213 @@ export function makeCabinet(parent){
  return {cabinet,screen,cracks,portal,bounds:new THREE.Box3().setFromObject(cabinet)};
 }
 
-// Coordinates double as the collision layout. Keep a clear cross-aisle for each patrol.
-export const racks=[[-3,3.4],[3,3.4],[-3,-3],[3,-3],[0,-2.7]];
-export const sockets=[[-5.55,2.9],[5.55,2.9],[0,-6.65]];
-export function canWalk(x,z){
- return Math.abs(x)<6.72&&Math.abs(z)<8.68&&
-  !racks.some(([cx,cz])=>Math.abs(x-cx)<1.03&&Math.abs(z-cz)<1.81);
-}
+export function makeNightSet(template){
+ const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(52,1,.035,26);
+ scene.background=new THREE.Color(0x080918);
+ scene.fog=new THREE.FogExp2(0x160e29,.069);
+ const velvet=mat(0x972342),wine=mat(0x571e39),brass=mat(0xd49b55);
+ const blue=mat(0x245664),ink=mat(0x171326),wood=mat(0x60362d);
+ const paper=mat(0xffead1),scarlet=mat(0xe73532),hair=mat(0xf07427);
+ const amber=lit(0xffce76),aqua=lit(0x76e6db),alarm=lit(0xff484d);
+ const ball=(g,m,x,y,z,w,h=w,d=w)=>{
+  const o=mesh(g,new THREE.SphereGeometry(1,14,10),m,x,y,z);o.scale.set(w,h,d);return o;
+ };
+ const drum=(g,m,x,y,z,a,b,h)=>mesh(g,new THREE.CylinderGeometry(a,b,h,24),m,x,y,z);
+ const halo=(g,m,x,y,z,r,w)=>mesh(g,new THREE.TorusGeometry(r,w,6,40),m,x,y,z);
+ const rooms=Array.from({length:4},()=>group(scene));
+ function curtain(g,x,z,w){
+  for(let i=0;i<w;i++)drum(g,i%2?velvet:wine,x+.21*(i-(w-1)/2),2,z,.155,.145,4.1);
+ }
+ function lamps(g,z,y){
+  for(let i=-12;i<=12;i++)ball(g,amber,i*.34,y-.28*Math.abs(Math.sin(i*.26)),z,.045);
+ }
+ function trunk(g,x,y,z){
+  box(g,blue,x,y+.33,z,1.16,.66,.62);
+  for(const s of [-1,1])box(g,brass,x+s*.4,y+.33,z,.054,.67,.64);
+  box(g,brass,x,y+.35,z+.32,.13,.18,.025);
+ }
+ for(const g of rooms){
+  box(g,ink,0,-.06,-1,11,.12,22);
+  for(let x=-5;x<=5;x++)for(let z=-8;z<9;z++){
+   if((x+z)%2===0)box(g,blue,x,.002,z,.985,.004,.985);
+  }
+  curtain(g,0,-8,46);
+  for(const s of [-1,1]){
+   box(g,wine,s*4.67,2,-1,.15,4,18);
+   box(g,brass,s*4.56,1,-1,.06,.055,18);
+  }
+  box(g,ink,0,4.03,0,10,.08,18);
+  lamps(g,-3,3.53);
+ }
+ const [booth,ring,left,right]=rooms;
+ const shutters=[],indicators=[];
+ for(const s of [-1,1]){
+  const x=s*1.56;
+  curtain(booth,s*3.55,-.36,11);
+  box(booth,ink,x,3.43,-.35,1.76,1.12,.26);
+  for(const side of [-1,1])box(booth,brass,x+side*.81,1.5,-.24,.094,3,.12);
+  const door=group(booth,x,0,-.31);shutters.push(door);
+  box(door,blue,0,1.48,0,1.55,2.96,.11);
+  for(let i=1;i<15;i++)box(door,ink,0,i*.199,.061,1.55,.022,.012);
+  box(door,brass,0,.086,.064,1.51,.156,.048);
+  batchRideMeshes(door);
+  label(booth,s<0?'02 / PROPS':'03 / MIRROR','#ffdd9d','#281834',x,3.14,-.19,1.44,.32);
+  indicators.push(ball(group(booth),aqua,x,2.89,-.18,.055));
+ }
+ curtain(booth,0,-.37,7);
+ lamps(booth,-.07,3.8);
+ box(booth,wood,0,.71,1.27,2.30,.1,.62);
+ for(const s of [-1,1])box(booth,ink,s*.96,.34,1.26,.12,.7,.48);
+ box(booth,ink,0,1.03,1.21,.83,.58,.44);
+ label(booth,'CCTV','#73ebaf','#0f2525',0,1.05,1.436,.68,.38);
+ const fan=group(booth,-.776,1.114,1.24);
+ box(booth,brass,-.776,.916,1.21,.038,.29,.04);
+ ball(fan,brass,0,0,0,.035);
+ for(let i=0;i<3;i++){
+  const a=i*2*Math.PI/3;
+  ball(fan,blue,.09*Math.sin(a),.09*Math.cos(a),0,.061,.115,.015).rotation.z=-a;
+  halo(booth,brass,-.776,1.114,1.28,.068*(i+1),.005);
+ }
+ drum(booth,paper,.74,.856,1.36,.073,.048,.19);
+ for(let i=0;i<3;i++)box(booth,paper,.54,.769+i*.006,1.4,.23,.003,.21).rotation.y=i*.27;
+ drum(ring,velvet,0,.115,0,2.22,2.26,.22);
+ halo(ring,brass,0,.215,0,2.21,.038).rotation.x=Math.PI/2;
+ curtain(ring,0,-2.55,43);
+ halo(ring,brass,0,1.68,-2.24,1.87,.053);
+ for(let i=0;i<27;i++){
+  const a=i*Math.PI/14;
+  ball(ring,amber,Math.cos(a)*1.87,1.68+1.87*Math.sin(a),-2.16,.042);
+ }
+ label(ring,'HONK','#efb068','#601927',0,2.76,-2.18,1.8,.48);
+ for(const s of [-1,1]){
+  drum(ring,blue,2.47*s,.434,-.2,.42,.54,.86);
+  ball(ring,brass,2.47*s,1.15,-.21,.297);
+  for(const z of [-5,-2,.7]){
+   trunk(left,s*2,0,z);trunk(left,s*2.16,.67,z-.08);
+   curtain(right,s*2.33,z,8);
+   box(right,brass,s*2.29,1.58,z+.21,1.23,2.51,.07);
+   box(right,blue,s*2.29,1.58,z+.26,1.04,2.31,.05);
+   for(let i=0;i<8;i++)ball(right,amber,s*1.733,.52+i*.31,z+.29,.034);
+  }
+ }
+ for(const g of rooms)batchRideMeshes(g);
+ batchRideMeshes(fan);
 
-export function makeSignalRoom(){
- const scene=new THREE.Scene(),walls=group(scene);
- scene.background=new THREE.Color(0x091524);scene.fog=new THREE.FogExp2(0x14213a,.077);
- const wall=mat(0x26384d),black=mat(0x101725),face=mat(0x276b71);
- const aqua=lit(0x47edc9),red=lit(0xff4867),wire=lit(0x235570),gold=lit(0xffc655);
- box(walls,black,0,-.06,0,14,.12,18);
- box(walls,wall,0,4.56,0,14,.12,18);
- for(const side of [-1,1]){
-  box(walls,wall,7.08*side,2.25,0,.16,4.5,18);
-  box(walls,wall,0,2.25,9.08*side,14,4.5,.16);
-  for(let i=-8;i<=8;i+=2){
-   box(walls,black,side*6.96,2.25,i,.1,4.5,.21);
-   box(walls,wire,side*6.88,2.1,i,.035,3.5,.045);
+ function clown(mime){
+  const actor=group(scene),head=group(actor,0,1.57,.025);
+  const fabric=mime?ink:velvet,trim=mime?paper:brass;
+  ball(actor,fabric,0,.894,0,.315,.444,.238);
+  if(mime)for(let i=0;i<4;i++)
+   drum(actor,paper,0,.76+i*.087,0,.312,.313,.041).scale.z=.774;
+  else for(let i=0;i<3;i++)ball(actor,brass,0,.733+i*.138,.24,.038);
+  for(let i=0;i<14;i++){
+   const a=i*Math.PI/7;
+   ball(actor,paper,.294*Math.cos(a),1.235,.219*Math.sin(a),.091,.061,.089);
   }
-  box(walls,aqua,side*3,4.48,0,.046,.032,17.9);
+  ball(head,paper,0,0,0,.298,.31,.261);
+  ball(head,ink,0,-.121,.207,.182,.08,.046);
+  for(let i=-3;i<=3;i++)box(head,paper,i*.039,-.097-.014*Math.cos(i*.5),.255-i*i*.002,.032,.038,.017);
+  ball(head,mime?ink:scarlet,0,-.009,.276,.075);
+  if(mime)ball(head,ink,-.019,.252,0,.303,.103,.264).rotation.z=.14;
+  else{
+   drum(head,ink,0,.258,0,.24,.24,.04);
+   drum(head,ink,0,.361,0,.166,.14,.18);
+   drum(head,brass,0,.31,0,.154,.149,.058);
+  }
+  const limbs=[];
+  for(const s of [-1,1]){
+   if(!mime)for(let i=0;i<5;i++)ball(head,i%2?scarlet:hair,s*(.246+.049*Math.sin(i)),.16-i*.077,0,.125);
+   ball(head,ink,s*.116,.062,.224,.086,.079,.046);
+   ball(head,mime?aqua:amber,s*.112,.062,.269,.021);
+   ball(head,fabric,s*.123,.146,.207,.108,.021,.028).rotation.z=s*.23;
+   ball(head,scarlet,s*.192,-.072,.193,.046,.049,.031);
+   const arm=group(actor,s*.285,1.145,0),leg=group(actor,s*.133,.627,0);
+   ball(arm,fabric,0,-.269,0,.102,.345,.105);
+   drum(arm,trim,0,-.492,0,.106,.094,.059);
+   ball(arm,paper,0,-.628,0,.091,.124,.09);
+   ball(leg,fabric,0,-.24,0,.12,.293,.12);
+   ball(leg,mime?ink:scarlet,0,-.525,.061,.135,.098,.191);
+   limbs.push({arm,leg,s});batchRideMeshes(arm);batchRideMeshes(leg);
+  }
+  batchRideMeshes(actor);batchRideMeshes(head);
+  return {actor,head,limbs};
  }
- for(let x=-6;x<=6;x++)box(walls,wire,x,.004,0,.011,.005,18);
- for(let z=-8;z<=8;z++)box(walls,wire,0,.004,z,14,.005,.011);
- for(const [x,z] of racks){
-  box(walls,black,x,1.55,z,1.49,3.1,3.06);
-  for(const side of [-1,1]){
-   for(let i=0;i<4;i++){
-    const y=.42+i*.73;
-    box(walls,wall,x,y,z+side*1.53,1.33,.672,.02);
-    box(walls,face,x-.11,y,z+side*1.55,.89,.56,.02);
-    box(walls,i%3?aqua:gold,x+.47,y-.18,z+side*1.55,.07,.028,.03);
-    for(let j=-1;j<=1;j++)box(walls,wire,x-.11,y+j*.115,z+side*1.571,.8,.014,.014);
+ const red=clown(false),mime=clown(true);
+ const ambient=new THREE.HemisphereLight(0xcac4ff,0x9d627a,1.16);
+ const lantern=new THREE.PointLight(0xffc984,12,12);
+ const rim=new THREE.PointLight(0x68dbed,24,10);
+ rim.position.set(-1,2.32,-2.07);scene.add(ambient,lantern,rim);
+ const smooth=x=>THREE.MathUtils.smoothstep(x,0,1);
+ const guard=createOriginalHonkActor(template,{height:1.45,name:'Honk night guard'});
+ rooms[0].add(guard.group);
+ guard.group.rotation.y=Math.PI;
+ guard.group.position.set(-.22,0,1.93);
+ const cap=group(guard.head,0,.365,0), navy=mat(0x182748);
+ mesh(cap,new THREE.CylinderGeometry(.18,.143,.092,24),navy,0,.025,0);
+ mesh(cap,new THREE.CylinderGeometry(.154,.15,.014,24),lit(0xefb459),0,-.004,0);
+ mesh(cap,new THREE.CylinderGeometry(.14,.14,.012,24),navy,0,-.016,.09);
+ const press=[0,0],last=[false,false];
+ for(const i of [0,1])box(rooms[0],i?aqua:alarm,-.22+(i?.35:-.35),.79,1.6,.16,.07,.11);
+ function releaseGuard(){
+  rooms[0].add(cap);
+  guard.group.removeFromParent();
+  guard.mesh.material.dispose();guard.dispose();
+ }
+ function update(n,aspect,t,dt,look,scare){
+  const f=n.feed,r=n.red;
+  rooms.forEach((g,i)=>g.visible=i===f);
+  shutters.forEach((g,i)=>{
+   g.scale.y=THREE.MathUtils.damp(g.scale.y,n.doors[i]?1:.009,18,dt);
+   g.position.y=2.94*(1-g.scale.y);
+   indicators[i].material=n.doors[i]?alarm:aqua;
+  });
+  fan.rotation.z=t*5;
+  const turn=look.x+(r.near?(r.side?-.51:.51):0);
+  guard.head.rotation.y=THREE.MathUtils.damp(guard.head.rotation.y,turn,8,dt);
+  guard.head.rotation.x=.09-look.y+.025*Math.sin(t*2);
+  guard.bones.spine.rotation.x=.08-.35*smooth(scare/.45);
+  for(const i of [0,1]){
+   press[i]=last[i]!==n.doors[i]?.5:Math.max(0,press[i]-dt);
+   last[i]=n.doors[i];
+   const side=i?-1:1,reach=Math.sin(press[i]*2*Math.PI);
+   guard.bones['shoulder'+side].rotation.x=-.35-1.12*reach;
+   guard.bones['elbow'+side].rotation.x=-.52+.32*reach;
+  }
+  const span=Math.max(f===0?3.95:4.02,(f===0?5.15:3.2)/aspect);
+  camera.aspect=aspect;
+  camera.fov=2*Math.atan(span/9.7)*180/Math.PI;
+  camera.updateProjectionMatrix();
+  camera.position.set(f===1?.62:f?0:.58,f?2.12:2.05,4.85);
+  camera.lookAt(0,f?1.26:1.18,0);
+  if(!f&&!scare){
+   camera.rotateY(look.x);camera.rotateX(look.y);
+  }
+  const walk=r.side>=0&&!r.near;
+  red.actor.visible=f===1?r.side<0:f===0?r.near:f===r.side+2&&r.side>=0;
+  const progress=walk?smooth((n.time-r.start)/(r.next-r.start)):1;
+  red.actor.position.set(!f?(r.side?1.56:-1.56):-.56,f===1?.23:0,
+    !f?-.77:f===1?0:-5.25+6.9*progress);
+  mime.actor.visible=f!==0&&f===n.mime.feed;
+  const dread=Math.max(0,1-(n.mime.next-n.time)/10);
+  mime.actor.position.set(.59,f===1?.23:0,.22+1.24*dread);
+  for(const person of [red,mime]){
+   const isMime=person===mime;
+   const caught=scare&&n.result===(isMime?'mime':'red');
+   if(scare)person.actor.visible=!!caught;
+   if(!person.actor.visible)continue;
+   if(caught)person.actor.position.set(.68,0,.65+3.24*smooth(scare/.56));
+   person.actor.rotation.y=Math.atan2(camera.position.x-person.actor.position.x,camera.position.z-person.actor.position.z);
+   person.head.rotation.z=(isMime?.24:.12)*Math.sin(t*(isMime?1.4:3));
+   for(const {leg,arm,s} of person.limbs){
+    const stride=walk&&!isMime?s*.33*Math.sin(t*6):0;
+    leg.rotation.x=stride;
+    arm.rotation.set(caught?-1.63:isMime?-1.39:-stride,0,s*(isMime?.26:.17));
    }
-   for(let i=-4;i<=4;i++)box(walls,wall,x+side*.742,1.45,z+i*.31,.036,2.74,.083);
   }
+  ambient.intensity=n.result==='dawn'?3.1:n.power?1.12:.42;
+  lantern.color.setHex(n.result==='dawn'?0xffefb8:f?0xa5ecd8:0xffbf8b);
+  lantern.position.set(.14,2.81,scare?4.9:2.56);
  }
- const cells=sockets.map(([x,z])=>{
-  const item=group(scene,x,1,z);
-  mesh(item,new THREE.OctahedronGeometry(.32),gold,0,0,0);
-  mesh(item,new THREE.TorusGeometry(.51,.022,6,40),aqua,0,0,0);
-  const radius=mesh(walls,new THREE.TorusGeometry(.65,.026,6,48),gold,x,.035,z);
-  radius.rotation.x=Math.PI/2;
-  box(walls,gold,x,3.73,z,.021,1.5,.021);
-  return item;
- });
- // Two red pixel ghosts patrol marked strips. Their shadows show contact range.
- const ghosts=[.2,-5.35].map(z=>{
-  const enemy=group(scene,0,0,z);
-  const sprite=group(enemy,0,1.15);
-  const pixels=['..xxx..','.xxxxx.','xxxxxxx','xwwxwwx','xwkxwkx','xxxxxxx','xxkkkxx','x.x.x.x'];
-  pixels.forEach((row,y)=>[...row].forEach((c,x)=>{
-   if(c!=='.')box(sprite,c==='x'?red:c==='w'?gold:black,(x-3)*.155,(3.5-y)*.155,0,.156,.156,.275);
-  }));
-  batchRideMeshes(sprite);
-  mesh(enemy,new THREE.TorusGeometry(.77,.016,6,36),red,0,.035,0).rotation.x=Math.PI/2;
-  for(let x=-6;x<=6;x++)box(walls,red,x,.009,z,.36,.006,.022);
-  return {enemy,sprite};
- });
- const gate=group(scene,0,0,8.89);
- gate.rotation.y=Math.PI;
- const glow=lit(0x85354c);
- box(gate,glow,0,1.45,0,2.4,2.9,.12);
- const panels=[-1,1].map(side=>box(gate,black,.55*side,1.4,.11,1.09,2.76,.08));
- label(gate,'EXIT','#c6fff8','#132837',0,3.23,0,1.67,.42);
- const lamps=sockets.map((_,i)=>box(gate,red,(i-1)*.42,2.93,.09,.3,.083,.06));
- batchRideMeshes(walls);
- const ambient=new THREE.HemisphereLight(0xbdedff,0x8267af,1.3);
- scene.add(ambient);
- const lamp=new THREE.PointLight(0xaaffff,12,7);scene.add(lamp);
- function update(player,t,power,open){
-  cells.forEach((cell,i)=>{
-   cell.visible=!power.has(i);cell.rotation.y=t*1.5;cell.position.y=1.2+.12*Math.sin(t*3);
-   lamps[i].material=power.has(i)?aqua:red;
-  });
-  ghosts.forEach(({enemy,sprite},i)=>{
-   enemy.position.x=5.94*Math.sin(t*(i?.63:.51)+i*2);
-   sprite.position.y=1.15+.14*Math.sin(t*4+i);
-   sprite.rotation.y=Math.atan2(player.x-enemy.position.x,player.z-enemy.position.z);
-  });
-  glow.color.setHex(power.size===3?0x67fcd9:0x85354c);
-  panels.forEach((panel,i)=>panel.position.x=(i?1:-1)*(.55+1.1*open));
-  ambient.intensity=1.3+.17*power.size+.88*open;
-  wire.color.setHex(open>.2?0x428ba2:0x235570);
-  lamp.position.copy(player);
- }
- return {scene,ghosts,update};
+ shutters.forEach(g=>g.scale.y=.009);
+ return {scene,camera,update,releaseGuard};
 }
