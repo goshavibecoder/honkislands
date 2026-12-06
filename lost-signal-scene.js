@@ -181,6 +181,43 @@ export function makeNightSet(template){
  }
  for(const g of rooms)batchRideMeshes(g);
  batchRideMeshes(fan);
+ // The rear set cuts away when the tracking camera passes through it.
+ const rear=group(booth,0,0,5.8);rear.rotation.y=Math.PI;
+ curtain(rear,0,-.18,45);lamps(rear,.16,3.28);
+ for(let i=0;i<3;i++){
+  const x=-2.65+(i-1)*.67;
+  box(rear,ink,x,1.2,.25,.65,2.4,.5);
+  box(rear,i===1?blue:wood,x,1.19,.53,.59,2.26,.06);
+  for(let j=0;j<5;j++)box(rear,ink,x,2.15-j*.055,.57,.4,.023,.025);
+  label(rear,String(12+i),'#ffe5a2','#23182d',x,1.62,.575,.5,.24);
+  box(rear,brass,x+.19,1,.59,.045,.27,.06);
+ }
+ const phone=group(rear,2.65,1.27,.32);
+ box(phone,wood,0,0,0,.84,1.13,.33);
+ box(phone,scarlet,0,0,.19,.7,.98,.14);
+ halo(phone,brass,0,-.1,.3,.19,.038);
+ for(let j=0;j<10;j++)ball(phone,ink,.14*Math.sin(.6*j),-.1+.14*Math.cos(.6*j),.29,.026);
+ box(phone,ink,0,.29,.36,.53,.09,.11);
+ for(const a of [-1,1])ball(phone,ink,.26*a,.22,.36,.09,.13,.09);
+ for(let j=0;j<16;j++)halo(phone,ink,-.39,.15-j*.042,.28,.042,.013).rotation.x=1.3;
+ label(rear,'HOUSE LINE','#ffdfa2','#591c27',2.65,2.14,.36,1.53,.36,true);
+ box(rear,wood,0,1.66,.18,2.45,1.66,.13);
+ label(rear,'MISSING','#812820','#e4cc98',-.48,2.08,.26,1.14,.38,true);
+ label(rear,'MILO / 13','#301e23','#e4cc98',-.48,1.68,.26,1.14,.42,true);
+ for(let j=0;j<3;j++)label(rear,['NIGHT ROTA','00 - 06','NO RELIEF'][j],'#39261c','#c29b68',.65,2.04-j*.34,.27,.78,.29,true).rotation.z=.08;
+ trunk(rear,0,0,.36);
+ batchRideMeshes(phone);batchRideMeshes(rear);
+ const beacon=ball(rear,amber,2.65,2.58,.42,.09);
+ for(const side of [-1,1]){
+  const wall=group(booth,side*4.49,0,2.65);wall.rotation.y=-side*Math.PI/2;
+  box(wall,brass,0,1.94,0,2.35,2.1,.065);
+  box(wall,ink,0,1.94,.05,2.24,2,.04);
+  halo(wall,brass,0,2.18,.1,.52,.027);
+  for(const a of [-1,1])ball(wall,paper,a*.17,2.29,.1,.08,.13,.032);
+  ball(wall,side<0?scarlet:blue,0,2.04,.1,.126);
+  label(wall,side<0?'THE RED COAT':'THE SILENT ACT','#ffdfa2','#591c27',0,1.28,.1,1.98,.42,true);
+  batchRideMeshes(wall);
+ }
 
  function clown(mime){
   const actor=group(scene),head=group(actor,0,1.57,.025);
@@ -264,11 +301,12 @@ export function makeNightSet(template){
   if(move&&!n.feed){
    const step=Math.min(dt,.08)*2.18;
    const x=pos.x,z=pos.z;
-   const nextX=clamp(x+move.x*step,-3.93,3.93);
+   const c=Math.cos(look.x),s=Math.sin(look.x);
+   const nextX=clamp(x+(move.x*c+move.y*s)*step,-3.93,3.93);
    if(z>=1.93||Math.abs(nextX)>=1.63)pos.x=nextX;
-   pos.z=clamp(z+move.y*step,Math.abs(pos.x)<1.63?1.93:.31,4.55);
+   pos.z=clamp(z+(move.y*c-move.x*s)*step,Math.abs(pos.x)<1.63?1.93:.31,4.55);
    distance=Math.hypot(pos.x-x,pos.z-z);
-   const yaw=distance?Math.atan2(pos.x-x,pos.z-z):Math.PI;
+   const yaw=distance?Math.atan2(pos.x-x,pos.z-z):Math.PI+look.x;
    const diff=yaw-guard.group.rotation.y;
    guard.group.rotation.y+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-12*dt));
    for(const c of cells){
@@ -289,7 +327,7 @@ export function makeNightSet(template){
    indicators[i].material=n.doors[i]?alarm:aqua;
   });
   fan.rotation.z=t*5;
-  const turn=look.x+(r.near?(r.side?-.51:.51):0);
+  const turn=.18*Math.sin(look.x)+(r.near?(r.side?-.51:.51):0);
   guard.head.rotation.y=THREE.MathUtils.damp(guard.head.rotation.y,turn,8,dt);
   guard.head.rotation.x=.09-look.y+.025*Math.sin(t*2);
   guard.bones.spine.rotation.x=.08-.35*smooth(scare/.45);
@@ -307,12 +345,20 @@ export function makeNightSet(template){
   camera.position.set(f===1?.62:f?0:.58,f?2.12:2.05,4.85);
   camera.lookAt(0,f?1.26:1.18,0);
   if(!f&&!scare){
-   camera.position.set(clamp(pos.x+.8,-4.16,4.16),2.05,pos.z+2.92);
-   camera.lookAt(pos.x+.22,1.18,pos.z-1.93);
-   camera.rotateY(look.x);camera.rotateX(look.y);
+   const c=Math.cos(look.x),s=Math.sin(look.x);
+   const dx=.8*c+2.92*s,dz=2.92*c-.8*s;
+   const fit=Math.min(1,dx?((dx>0?4.22:-4.22)-pos.x)/dx:1,dz<0?(.04-pos.z)/dz:1);
+   camera.position.set(pos.x+dx*fit,2.05+(1-fit)*.34,pos.z+dz*fit);
+   camera.lookAt(pos.x+.22*c-1.93*s,1.18,pos.z-1.93*c-.22*s);
+   camera.rotateX(look.y);
+   rear.visible=camera.position.z<4.99;
+   beacon.position.x=n.stage===2?-2.65:2.65;
+   beacon.visible=!n.stage||n.stage===2||n.stage===3;
+   beacon.scale.setScalar(.095+(reduced?.matches?0:.025*Math.sin(t*5)));
   }
+  if(scare)rear.visible=false;
   const walk=r.side>=0&&!r.near;
-  red.actor.visible=f===1?r.side<0:f===0?r.near:f===r.side+2&&r.side>=0;
+  red.actor.visible=n.branch==='free'?false:f===1?r.side<0:f===0?r.near:f===r.side+2&&r.side>=0;
   const progress=walk?smooth((n.time-r.start)/(r.next-r.start)):1;
   red.actor.position.set(!f?(r.side?1.56:-1.56):-.56,f===1?.23:0,
     !f?-.77:f===1?0:-5.25+6.9*progress);
@@ -348,5 +394,5 @@ export function makeNightSet(template){
   return charged;
  }
  shutters.forEach(g=>g.scale.y=.009);
- return {scene,camera,update,releaseGuard};
+ return {scene,camera,update,releaseGuard,pos};
 }

@@ -36,7 +36,7 @@ export class CircusNight {
     red.near=true;red.next=this.time+3.1-this.hour*.17;
     events.push('knock');
    }else if(this.doors[red.side]){
-    red.side=-1;red.near=false;red.next=this.time+5+this.random()*3;
+    red.side=-1;red.near=false;red.next=this.time+(this.branch==="seal"?1:5)+this.random()*3;
     events.push('blocked');
    }else{
     this.result='red';return ['red'];
@@ -49,7 +49,7 @@ export class CircusNight {
   if(mime.feed){
    mime.focus=this.feed===mime.feed?mime.focus+dt:0;
    if(mime.focus>=2){
-    mime.focus=0;mime.feed=0;mime.next=this.time+16-this.hour+this.random()*6;
+    mime.focus=0;mime.feed=0;mime.next=this.time+(this.branch==="free"?8:16)-this.hour+this.random()*6;
     events.push('cleared');
    }else if(this.time>=mime.next){
     this.result='mime';return ['mime'];

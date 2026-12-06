@@ -69,6 +69,13 @@ for(const slug of ['goat-mountain','arcade-district','citadel','carnival','arena
     assert.ok(Math.abs(face.x)<1&&face.y>crown.y&&face.y<1);
    }
   }
+  hud.setPointerCapture=()=>{};
+  hud.onpointerdown({target:hud,pointerId:3,clientX:0,clientY:0});
+  hud.onpointermove({pointerId:3,clientX:350,clientY:0});
+  game.render(.02);
+  assert.ok(eye.getWorldDirection(new THREE.Vector3()).z>.8,"swipe faces the archive");
+  hud.onlostpointercapture({pointerId:3});
+  hud.querySelector(".turn-booth").onclick();
   const pad=hud.querySelector('.night-pad');
   pad.setPointerCapture=()=>{};
   pad.getBoundingClientRect=()=>({left:0,top:0,width:100,height:100});

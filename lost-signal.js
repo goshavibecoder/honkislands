@@ -1,6 +1,7 @@
+import {nightStory} from './night-story.js?v=195';
 import * as THREE from 'three';
-import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=193';
-import {CircusNight} from './circus-night.js?v=192';
+import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=195';
+import {CircusNight} from './circus-night.js?v=195';
 
 const ease=t=>THREE.MathUtils.smoothstep(t,0,1);
 function disposeMeshes(root){
@@ -25,6 +26,8 @@ export function mountLostSignal(viewer){
  <header><button type="button" class="leave-night">‹ Arcade</button>
   <output></output><label><span></span><progress max="100"></progress></label></header>
  <div class="night-cues"><strong></strong><b></b></div>
+ <aside class="case-controls"><button class="night-task"></button><button class="turn-booth">Turn</button></aside>
+ <section class="night-file" hidden><small class="file-id"></small><h2 class="file-title"></h2><p class="file-text"></p><div class="file-choices"></div></section>
  <div class="night-pad" aria-label="Walk"><i></i></div><footer><button class="door-left"></button><nav></nav><button class="door-right"></button></footer>
  <article><h2></h2><p></p><p class="night-rule"></p><button></button></article>`;
  host.append(hud);
@@ -86,8 +89,17 @@ export function mountLostSignal(viewer){
  const release=e=>held.delete(e.code);
  window.addEventListener('keyup',release,true);
  window.addEventListener('blur',stop);
+ const story=nightStory(get,setPhase,tone),turn=get('.turn-booth');
+ let nextSync=0;
+ turn.onclick=()=>{
+  if(night.feed)switchFeed(0);
+  else look.set(Math.cos(look.x)>.7?Math.PI:0,0);
+ };
  function setPhase(value){
-  stop();pad.hidden=value!=='play';
+  get('.case-controls').hidden=value!=='play';
+  get('.night-file').hidden=value!=='file';
+  nextSync=0;
+  stop();pad.hidden=value!=='play'||!!night?.feed;
   phase=value;age=0;drag=null;
   host.classList.toggle('signal-active',!!value);
   hud.hidden=!value;
@@ -101,6 +113,10 @@ export function mountLostSignal(viewer){
   viewer.desktopControls?.reset();
   saved={position:player.clone(),rotation:camera.quaternion.clone(),fov:camera.fov,
    yaw:viewer.yaw,pitch:viewer.pitch,muted:carol.muted};
+  if(viewer.renderQuality?.mobile){
+   saved.quality=viewer.renderQuality.cap;
+   viewer.renderQuality.configure(Math.min(saved.quality,1.2));
+  }
   carol.muted=true;
   try{
    const Audio=window.AudioContext||window.webkitAudioContext;
@@ -117,6 +133,7 @@ export function mountLostSignal(viewer){
   player.copy(saved.position);camera.quaternion.copy(saved.rotation);
   camera.fov=saved.fov;camera.updateProjectionMatrix();
   viewer.motion.reset(saved.yaw,saved.pitch);
+  if(saved.quality)viewer.renderQuality.configure(saved.quality);
   carol.muted=saved.muted;
   portal.uniforms.time.value=-1;cracks.visible=true;
   if(audio){void audio.close().catch(()=>{});audio=null}
@@ -126,10 +143,10 @@ export function mountLostSignal(viewer){
  function briefing(result=''){
   setPhase(result?'result':'brief');
   const dawn=result==='dawn';
-  get('h2').textContent=dawn?'06:00 · Sunrise':
+  get('article h2').textContent=dawn?'06:00 · Sunrise':
    result?'Shift over':title;
-  get('p').textContent=dawn?'You made it through the night.':
-   result==='mime'?mimeTip:redTip;
+  get('article p').textContent=dawn?story.ending():
+   result==='mime'?mimeTip:result?redTip:'Your relief never came. His daughter is calling the booth. '+redTip;
   get('.night-rule').textContent=result?'':mimeTip+' Walk with the stick or WASD. At 80% or less, collect a cell (+20%).';
   get('article button').textContent=dawn?'Back to Arcade':
    result?'Try again':'Survive until 06:00';
@@ -138,12 +155,12 @@ export function mountLostSignal(viewer){
   if(!['brief','result'].includes(phase))return;
   if(night.result==='dawn'){cancel();return}
   night=new CircusNight();look.set(0,0);message='';until=0;interference=0;
-  setPhase('play');tone(156,79,.44);sync();
+  story.reset();setPhase('play');tone(156,79,.44);sync();
  }
  get('article button').onclick=start;
  function switchFeed(i){
   if(phase!=='play'||night.feed===i)return;
-  stop();pad.hidden=!!i;night.switchFeed(i);look.set(0,0);
+  stop();pad.hidden=!!i;night.switchFeed(i);
   interference=.115;tone(365,62,.076);sync();
  }
  function door(i){
@@ -167,17 +184,21 @@ export function mountLostSignal(viewer){
  }
  window.addEventListener('keydown',keydown,true);
  hud.onpointerdown=e=>{
-  if(phase!=='play'||night.feed||e.target!==hud)return;
+  if(phase!=='play'||night.feed||drag||e.target.closest?.('button,.night-pad'))return;
   hud.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY};
  };
  hud.onpointermove=e=>{
   if(drag?.id!==e.pointerId)return;
-  look.x=THREE.MathUtils.clamp(look.x-(e.clientX-drag.x)*.004,-.44,.44);
-  look.y=THREE.MathUtils.clamp(look.y-(e.clientY-drag.y)*.003,-.22,.22);
+  look.x=(look.x-(e.clientX-drag.x)*.009)%(2*Math.PI);
+  look.y=THREE.MathUtils.clamp(look.y-(e.clientY-drag.y)*.003,-.36,.32);
   drag.x=e.clientX;drag.y=e.clientY;
  };
  hud.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
  function sync(){
+  if(phase==='play'){
+   night.stage=story.update(night,room.pos);
+   turn.textContent=night.feed?'Booth':Math.cos(look.x)>.7?'Turn around':'Face doors';
+  }
   const {time,hour,mime,red,power,feed}=night;
   const clock='0'+hour+':'+String(Math.floor(time*3)%60).padStart(2,'0');
   score.textContent=(feed?'● CAM 0'+feed+'   ':'')+clock;
@@ -190,7 +211,7 @@ export function mountLostSignal(viewer){
    b.setAttribute('aria-pressed',String(night.doors[i]));
    b.title=i?'E':'Q';
   });
-  threat.textContent=red.near?(red.side?'Knocking →':'← Knocking'):
+  threat.textContent=red.near?(red.side?'Knocking · 03 →':'← 02 · Knocking'):
     time<until?message:'';
   music.textContent=!mime.feed?'':mime.feed===feed?
    'Keep watching'+' '+Math.ceil((2-mime.focus)*10)/10:
@@ -221,12 +242,13 @@ export function mountLostSignal(viewer){
     tone(165,39,.92);tone(212,58,.68);setPhase('scare');
    }
   }
-  sync();
+  if(night.result||night.time>=nextSync){sync();nextSync=night.time+.075}
  }
  function render(dt){
   if(!phase)return false;
   viewer.desktopControls?.update(dt);
   if(viewer.desktopControls?.menuOpen){stop();return true}
+  if(phase==='file')return true;
   age+=dt;
   if(phase==='pull'){
    const align=ease(age/.76),pull=Math.min(1,Math.max(0,(age-.76)/.98))**2;
