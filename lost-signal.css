@@ -29,3 +29,7 @@
 @media(max-height:500px){.signal-hud article{width:min(76%,570px);padding:13px 19px;top:55%}.signal-hud article p{font-size:13px;margin:8px 0}.signal-hud footer{display:flex;width:96%;gap:4px;bottom:max(6px,env(safe-area-inset-bottom))}
 .signal-hud footer button{font-size:12px;padding:5px}.signal-hud nav{flex:1;gap:2px}.night-cues{top:55px}}
 @media(max-width:380px){.signal-hud{font-size:11px}}
+.night-pad{position:absolute;left:max(3%,env(safe-area-inset-left));bottom:calc(78px + env(safe-area-inset-bottom));width:clamp(78px,15vmin,120px);aspect-ratio:1;background:#14233385;border:2px solid #82ecd987;border-radius:50%;touch-action:none;user-select:none}
+.night-pad i{position:absolute;inset:31%;background:#82ecd9cc;border-radius:50%;pointer-events:none}
+@media(max-width:860px) and (min-height:501px){.night-pad{bottom:calc(125px + env(safe-area-inset-bottom))}}
+.signal-hud article{max-height:79%;overflow:auto}

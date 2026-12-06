@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=191';
-import {CircusNight} from './circus-night.js?v=191';
+import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=192';
+import {CircusNight} from './circus-night.js?v=192';
 
 const ease=t=>THREE.MathUtils.smoothstep(t,0,1);
 function disposeMeshes(root){
@@ -25,7 +25,7 @@ export function mountLostSignal(viewer){
  <header><button type="button" class="leave-night">‹ Arcade</button>
   <output></output><label><span></span><progress max="100"></progress></label></header>
  <div class="night-cues"><strong></strong><b></b></div>
- <footer><button class="door-left"></button><nav></nav><button class="door-right"></button></footer>
+ <div class="night-pad" aria-label="Walk"><i></i></div><footer><button class="door-left"></button><nav></nav><button class="door-right"></button></footer>
  <article><h2></h2><p></p><p class="night-rule"></p><button></button></article>`;
  host.append(hud);
  const get=s=>hud.querySelector(s),shade=get('.signal-shade'),score=get('output'),card=get('article');
@@ -67,7 +67,27 @@ export function mountLostSignal(viewer){
   if(ray.intersectObjects(blockers,true).length)return null;
   return {action:'lost-signal',title:'Inspect LOST SIGNAL'};
  }
+ const pad=get('.night-pad'),knob=get('.night-pad i');
+ const stick=new THREE.Vector2(),move=new THREE.Vector2(),held=new Set();
+ let finger=null;
+ function stopPad(){finger=null;stick.set(0,0);knob.style.transform=''}
+ function stop(){held.clear();stopPad();drag=null}
+ pad.onpointermove=e=>{
+  if(finger!==e.pointerId)return;
+  const r=pad.getBoundingClientRect(),a=r.width*.33;
+  stick.set((e.clientX-r.left-r.width/2)/a,(e.clientY-r.top-r.height/2)/a).clampLength(0,1);
+  knob.style.transform='translate('+stick.x*a+'px,'+stick.y*a+'px)';
+ };
+ pad.onpointerdown=e=>{
+  if(finger!==null)return;
+  finger=e.pointerId;pad.setPointerCapture(finger);pad.onpointermove(e);
+ };
+ pad.onlostpointercapture=pad.onpointerup=pad.onpointercancel=e=>{if(e.pointerId===finger)stopPad()};
+ const release=e=>held.delete(e.code);
+ window.addEventListener('keyup',release,true);
+ window.addEventListener('blur',stop);
  function setPhase(value){
+  stop();pad.hidden=value!=='play';
   phase=value;age=0;drag=null;
   host.classList.toggle('signal-active',!!value);
   hud.hidden=!value;
@@ -110,7 +130,7 @@ export function mountLostSignal(viewer){
    result?'Shift over':title;
   get('p').textContent=dawn?'You made it through the night.':
    result==='mime'?mimeTip:redTip;
-  get('.night-rule').textContent=result?'':mimeTip;
+  get('.night-rule').textContent=result?'':mimeTip+' Walk with the stick or WASD. At 80% or less, collect a cell (+20%).';
   get('article button').textContent=dawn?'Back to Arcade':
    result?'Try again':'Survive until 06:00';
  }
@@ -123,7 +143,7 @@ export function mountLostSignal(viewer){
  get('article button').onclick=start;
  function switchFeed(i){
   if(phase!=='play'||night.feed===i)return;
-  night.switchFeed(i);look.set(0,0);
+  stop();pad.hidden=!!i;night.switchFeed(i);look.set(0,0);
   interference=.115;tone(365,62,.076);sync();
  }
  function door(i){
@@ -135,7 +155,8 @@ export function mountLostSignal(viewer){
  doors.forEach((button,i)=>button.onclick=()=>door(i));
  function keydown(e){
   if(!phase||!viewer.active||e.altKey||e.ctrlKey||e.metaKey)return;
-  if(e.code==='Escape')cancel();
+  if(phase==='play'&&!night.feed&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code))held.add(e.code);
+  else if(e.code==='Escape')cancel();
   else if(['Enter','Space'].includes(e.code)&&['brief','result'].includes(phase)){if(!e.repeat)start()}
   else if(phase==='play'&&['Space','Digit1','Digit2','Digit3','KeyQ','KeyE'].includes(e.code)){
    if(e.repeat)return;
@@ -155,7 +176,7 @@ export function mountLostSignal(viewer){
   look.y=THREE.MathUtils.clamp(look.y-(e.clientY-drag.y)*.003,-.22,.22);
   drag.x=e.clientX;drag.y=e.clientY;
  };
- hud.onlostpointercapture=()=>drag=null;
+ hud.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
  function sync(){
   const {time,hour,mime,red,power,feed}=night;
   const clock='0'+hour+':'+String(Math.floor(time*3)%60).padStart(2,'0');
@@ -169,7 +190,7 @@ export function mountLostSignal(viewer){
    b.setAttribute('aria-pressed',String(night.doors[i]));
    b.title=i?'E':'Q';
   });
-  threat.textContent=red.near?'Knocking!':
+  threat.textContent=red.near?(red.side?'Knocking →':'← Knocking'):
     time<until?message:'';
   music.textContent=!mime.feed?'':mime.feed===feed?
    'Keep watching'+' '+Math.ceil((2-mime.focus)*10)/10:
@@ -205,7 +226,7 @@ export function mountLostSignal(viewer){
  function render(dt){
   if(!phase)return false;
   viewer.desktopControls?.update(dt);
-  if(viewer.desktopControls?.menuOpen)return true;
+  if(viewer.desktopControls?.menuOpen){stop();return true}
   age+=dt;
   if(phase==='pull'){
    const align=ease(age/.76),pull=Math.min(1,Math.max(0,(age-.76)/.98))**2;
@@ -223,13 +244,17 @@ export function mountLostSignal(viewer){
    if((phase==='scare'||phase==='morning')&&age>1.35)briefing(night.result);
    interference=Math.max(0,interference-dt);
    shade.style.opacity=String(phase==='brief'?1-ease(age/.42):interference*5);
-   room.update(night,camera.aspect,night.time+age,dt,look,phase==='scare'?age+.001:0);
+   const key=(k,a)=>Number(held.has('Key'+k)||held.has('Arrow'+a));
+   move.set(stick.x+key('D','Right')-key('A','Left'),stick.y+key('S','Down')-key('W','Up')).clampLength(0,1);
+   if(room.update(night,camera.aspect,age,dt,look,phase==='scare'?age+.001:0,phase==='play'?move:null)){
+    tone(420,870,.22);message='+20%';until=night.time+1.4;sync();
+   }
    viewer.renderer.render(room.scene,room.camera);
   }
   return true;
  }
  return {bounds,pick,begin,cancel,render,get active(){return !!phase},
   get cinematic(){return !!phase&&phase!=='play'},
-  dispose(){cancel();window.removeEventListener('keydown',keydown,true);hud.remove();disposeMeshes(cabinet);if(room){room.releaseGuard();disposeMeshes(room.scene)}}
+  dispose(){cancel();window.removeEventListener('keyup',release,true);window.removeEventListener('blur',stop);window.removeEventListener('keydown',keydown,true);hud.remove();disposeMeshes(cabinet);if(room){room.releaseGuard();disposeMeshes(room.scene)}}
  };
 }

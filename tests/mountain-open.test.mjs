@@ -69,13 +69,34 @@ for(const slug of ['goat-mountain','arcade-district','citadel','carnival','arena
     assert.ok(Math.abs(face.x)<1&&face.y>crown.y&&face.y<1);
    }
   }
+  const pad=hud.querySelector('.night-pad');
+  pad.setPointerCapture=()=>{};
+  pad.getBoundingClientRect=()=>({left:0,top:0,width:100,height:100});
+  pad.onpointerdown({pointerId:7,clientX:50,clientY:0});
+  game.render(.05);
+  assert.equal(guard.position.z,1.93,'desk blocks forward movement');
+  pad.onpointermove({pointerId:7,clientX:100,clientY:50});
+  for(let i=0;i<45;i++)game.render(.05);
+  assert.equal(guard.position.x,3.93,'walk to the side wall');
+  pad.onpointerup({pointerId:7});
   v.camera.aspect=aspect;
   hud.querySelector('nav').children[1].onclick();
   game.render(.02);
   assert.equal(guard.parent.visible,false);
-  v.renderer.render=render;
+  assert.equal(guard.position.x,3.93);
   assert.match(hud.querySelector('output').textContent,/CAM 01/);
-  for(let i=0;i<415;i++)game.render(.05);
+  const scareViews=new Set();
+  for(let i=0;i<415;i++){
+   v.camera.aspect=i%2?.45:2.18;game.render(.05);
+   if(!guard.visible){
+    eye.updateMatrixWorld();
+    const point=new THREE.Vector3(.42,1.93,5.09).project(eye);
+    assert.ok(Math.abs(point.x)<1&&Math.abs(point.y)<1);
+    scareViews.add(eye.aspect);
+   }
+  }
+  assert.equal(scareViews.size,2);
+  v.camera.aspect=aspect;v.renderer.render=render;
   assert.ok(!hud.querySelector('article').hidden,'neglecting the doors ends the shift');
   hud.querySelector('article button').onclick();
   assert.equal(hud.querySelector('output').textContent,'00:00');

@@ -241,7 +241,43 @@ export function makeNightSet(template){
   guard.group.removeFromParent();
   guard.mesh.material.dispose();guard.dispose();
  }
- function update(n,aspect,t,dt,look,scare){
+ const cells=[-3.38,3.38].map(x=>{
+  const cell=group(booth,x,.72,.95);
+  drum(cell,aqua,0,0,0,.17,.17,.49);
+  for(const y of [-.24,.24])drum(cell,brass,0,y,0,.18,.18,.06);
+  box(cell,ink,0,0,.168,.19,.05,.03);
+  box(cell,ink,0,0,.169,.05,.19,.03);
+  batchRideMeshes(cell);return cell;
+ });
+ const pos=guard.group.position,clamp=THREE.MathUtils.clamp;
+ const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+ let shift,stride=0;
+ function update(n,aspect,t,dt,look,scare,move){
+  if(n!==shift){
+   shift=n;pos.set(-.22,0,1.93);guard.group.rotation.y=Math.PI;
+   cells.forEach(c=>c.visible=true);
+  }
+  let distance=0,charged=false;
+  if(move&&!n.feed){
+   const step=Math.min(dt,.08)*2.18;
+   const x=pos.x,z=pos.z;
+   const nextX=clamp(x+move.x*step,-3.93,3.93);
+   if(z>=1.93||Math.abs(nextX)>=1.63)pos.x=nextX;
+   pos.z=clamp(z+move.y*step,Math.abs(pos.x)<1.63?1.93:.31,4.55);
+   distance=Math.hypot(pos.x-x,pos.z-z);
+   const yaw=distance?Math.atan2(pos.x-x,pos.z-z):Math.PI;
+   const diff=yaw-guard.group.rotation.y;
+   guard.group.rotation.y+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-12*dt));
+   for(const c of cells){
+    c.position.y=.68+.06*Math.sin(t*3);
+    if(c.visible&&n.power<=80&&Math.hypot(pos.x-c.position.x,pos.z-c.position.z)<.72){
+     c.visible=false;n.power+=20;charged=true;
+    }
+   }
+  }
+  stride+=distance*1.24;
+  guard.group.visible=!scare;
+  if(distance)guard.walk(stride);else guard.reset();
   const f=n.feed,r=n.red;
   rooms.forEach((g,i)=>g.visible=i===f);
   shutters.forEach((g,i)=>{
@@ -258,7 +294,7 @@ export function makeNightSet(template){
    press[i]=last[i]!==n.doors[i]?.5:Math.max(0,press[i]-dt);
    last[i]=n.doors[i];
    const side=i?-1:1,reach=Math.sin(press[i]*2*Math.PI);
-   guard.bones['shoulder'+side].rotation.x=-.35-1.12*reach;
+   guard.bones['shoulder'+side].rotation.x=distance?-side*.44*Math.cos(stride*7):-.35-1.12*reach;
    guard.bones['elbow'+side].rotation.x=-.52+.32*reach;
   }
   const span=Math.max(f===0?3.95:4.02,(f===0?5.15:3.2)/aspect);
@@ -268,6 +304,8 @@ export function makeNightSet(template){
   camera.position.set(f===1?.62:f?0:.58,f?2.12:2.05,4.85);
   camera.lookAt(0,f?1.26:1.18,0);
   if(!f&&!scare){
+   camera.position.set(clamp(pos.x+.8,-4.16,4.16),2.05,pos.z+2.92);
+   camera.lookAt(pos.x+.22,1.18,pos.z-1.93);
    camera.rotateY(look.x);camera.rotateX(look.y);
   }
   const walk=r.side>=0&&!r.near;
@@ -283,7 +321,15 @@ export function makeNightSet(template){
    const caught=scare&&n.result===(isMime?'mime':'red');
    if(scare)person.actor.visible=!!caught;
    if(!person.actor.visible)continue;
-   if(caught)person.actor.position.set(.68,0,.65+3.24*smooth(scare/.56));
+   if(caught){
+    // Fit the face along the limiting screen axis, allowing for nose depth.
+    const height=Math.max(.92,.94/aspect);
+    const gap=1.38+(reduced?.matches?0:1.95*(1-smooth(scare/.43)));
+    camera.fov=2*Math.atan(height/2.32)*180/Math.PI;
+    camera.updateProjectionMatrix();
+    camera.position.set(0,1.57,6.2);camera.lookAt(0,1.57,0);
+    person.actor.position.set(0,0,6.2-gap);
+   }
    person.actor.rotation.y=Math.atan2(camera.position.x-person.actor.position.x,camera.position.z-person.actor.position.z);
    person.head.rotation.z=(isMime?.24:.12)*Math.sin(t*(isMime?1.4:3));
    for(const {leg,arm,s} of person.limbs){
@@ -294,7 +340,8 @@ export function makeNightSet(template){
   }
   ambient.intensity=n.result==='dawn'?3.1:n.power?1.12:.42;
   lantern.color.setHex(n.result==='dawn'?0xffefb8:f?0xa5ecd8:0xffbf8b);
-  lantern.position.set(.14,2.81,scare?4.9:2.56);
+  lantern.position.set(.14,2.81,scare?6.1:2.56);
+  return charged;
  }
  shutters.forEach(g=>g.scale.y=.009);
  return {scene,camera,update,releaseGuard};
