@@ -167,12 +167,14 @@ test('the doors open before Krampus crosses the threshold; replay resets the ent
  for(let i=0;i<400;i++){
   const t=i/60;
   pose(capturePoseAt(t));
+  assert.equal(room.scene.getObjectByName("Inferno").visible,actor.visible);
   if(actor.visible&&actor.position.z<8.5) assert.ok(Math.abs(doors[0].hinge.rotation.y)>1.5);
   assert.equal(dart.visible,t>=MAFIA_CAPTURE.release&&t<MAFIA_CAPTURE.impact);
   if(dart.visible)assert.ok(dart.position.z<actor.position.z);
  }
  pose(null);assert.ok(!actor.visible&&!dart.visible);
  assert.ok(doors.every(d=>d.hinge.rotation.y===0));
+ assert.equal(room.scene.getObjectByName("Inferno").visible,false);
  room.dispose();
 });
 

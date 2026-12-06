@@ -1,3 +1,4 @@
+import {makeInferno} from './inferno.js?v=194';
 import {loadGuest} from './guest-actors.js?v=193';
 import * as THREE from 'three';
 import {capturePoseAt,MAFIA_CAPTURE} from './mafia-capture.js?v=187';
@@ -29,12 +30,10 @@ function tapered(parent,mat,a,b,r,s) {
 }
 
 export function makeKrampusEntrance(scene,box,m) {
-  // Leave a real opening and a short, moonlit passage behind the two leaves.
   const doors=[];
   for (const side of [-1,1]) {
     box(5,4,.2,m.wall,scene,3.5*side,2,8);
     box(.14,2.87,.26,m.wood,scene,1.07*side,1.435,7.87);
-    box(.12,3,3,m.wall,scene,1.06*side,1.5,9.5);
     const hinge=group(scene,side,0,7.86);
     box(1,2.79,.12,m.wood,hinge,-.5*side,1.395,0);
     for(const y of [.65,2.04]){
@@ -47,9 +46,7 @@ export function makeKrampusEntrance(scene,box,m) {
   }
   box(2,1.2,.2,m.wall,scene,0,3.4,8);
   box(2.3,.14,.26,m.wood,scene,0,2.87,7.87);
-  box(2,.2,3,m.floor,scene,0,-.1,9.5);
-  box(2,.1,3,m.trim,scene,0,2.85,9.5);
-  box(2,3,.1,new THREE.MeshBasicMaterial({color:0x386484}),scene,0,1.5,11);
+  const inferno=makeInferno(scene);
 
   const cloth=(color,emissive)=>new THREE.MeshStandardMaterial({color,emissive,roughness:.87});
   const fur=cloth(0x382733,0x160f19), mane=cloth(0x66505a,0x231924);
@@ -132,7 +129,8 @@ export function makeKrampusEntrance(scene,box,m) {
   const origin=v(0,0,0),target=v(-.022,1.51,3.56);
   const down=v(0,-1,0),grip=v(0,0,0),reachQ=new THREE.Quaternion();
 
-  function pose(p) {
+  function pose(p,time=0) {
+    inferno(p?.door??0,time);
     actor.visible=!!p&&p.door>0;
     dart.visible=!!p&&p.flight>=0&&p.flight<1;
     for(const {hinge,side} of doors)hinge.rotation.y=-side*1.69*(p?.door??0);

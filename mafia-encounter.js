@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {MafiaCombat,MAFIA_COVER,MAFIA_RULES,rayBox,coverBox} from './mafia-combat.js?v=187';
 import {groypContact,roomBoundary} from './mafia-impacts.js?v=187';
-import {createMafiaRoom} from './mafia-room.js?v=193';
+import {createMafiaRoom} from './mafia-room.js?v=194';
 import {createMafiaAudio} from './mafia-audio.js?v=187';
 import {MAFIA_ENEMY_RULES} from './mafia-ai.js?v=187';
 import {capturePoseAt,MAFIA_CAPTURE} from './mafia-capture.js?v=187';
@@ -121,7 +121,7 @@ export function mountMafiaEncounter(viewer,{loadActor=()=>viewer.loadGroypActor(
    if(p.cut&&room.enemy.visible)room.impacts.clear();
    room.enemy.visible=!p.cut;
    room.gun.visible=!p.cut;
-   room.entrance.pose(p);
+   room.entrance.pose(p,t);
    fade.style.opacity=String(p.blackout);
    haze.style.opacity=String(p.haze);
    if(p.blur>0)viewer.renderer.domElement.style.filter='blur('+p.blur+'px)';

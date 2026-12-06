@@ -6,7 +6,7 @@ import {prepareMafiaGroyp} from './mafia-groyp.js?v=187';
 import {decorateMafiaRoom} from './mafia-holiday.js?v=186';
 import {createBloodSpray} from './mafia-blood.js?v=135';
 import {createImpacts} from './mafia-impacts.js?v=187';
-import {makeKrampusEntrance} from './mafia-krampus.js?v=193';
+import {makeKrampusEntrance} from './mafia-krampus.js?v=194';
 
 export function createMafiaRoom(camera,source){
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x080b10);scene.fog=new THREE.Fog(0x080b10,10,24);
