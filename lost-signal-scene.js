@@ -1,3 +1,4 @@
+import {loadGuest} from './guest-actors.js?v=193';
 import {createOriginalHonkActor} from './original-honk-actors.js?v=180';
 import * as THREE from 'three';
 import {batchRideMeshes} from './ride-performance.js?v=59';
@@ -221,6 +222,7 @@ export function makeNightSet(template){
   return {actor,head,limbs};
  }
  const red=clown(false),mime=clown(true);
+ const guest=loadGuest("Clown",red);
  const ambient=new THREE.HemisphereLight(0xcac4ff,0x9d627a,1.16);
  const lantern=new THREE.PointLight(0xffc984,12,12);
  const rim=new THREE.PointLight(0x68dbed,24,10);
@@ -237,6 +239,7 @@ export function makeNightSet(template){
  const press=[0,0],last=[false,false];
  for(const i of [0,1])box(rooms[0],i?aqua:alarm,-.22+(i?.35:-.35),.79,1.6,.16,.07,.11);
  function releaseGuard(){
+  guest.dispose();
   rooms[0].add(cap);
   guard.group.removeFromParent();
   guard.mesh.material.dispose();guard.dispose();
@@ -323,11 +326,12 @@ export function makeNightSet(template){
    if(!person.actor.visible)continue;
    if(caught){
     // Fit the face along the limiting screen axis, allowing for nose depth.
-    const height=Math.max(.92,.94/aspect);
+    const custom=!isMime&&guest.ready,eyeY=custom?1.89:1.57;
+    const height=custom?Math.max(.46,.58/aspect):Math.max(.92,.94/aspect);
     const gap=1.38+(reduced?.matches?0:1.95*(1-smooth(scare/.43)));
     camera.fov=2*Math.atan(height/2.32)*180/Math.PI;
     camera.updateProjectionMatrix();
-    camera.position.set(0,1.57,6.2);camera.lookAt(0,1.57,0);
+    camera.position.set(0,eyeY,6.2);camera.lookAt(0,eyeY,0);
     person.actor.position.set(0,0,6.2-gap);
    }
    person.actor.rotation.y=Math.atan2(camera.position.x-person.actor.position.x,camera.position.z-person.actor.position.z);

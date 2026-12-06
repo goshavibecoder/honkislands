@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=192';
+import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=193';
 import {CircusNight} from './circus-night.js?v=192';
 
 const ease=t=>THREE.MathUtils.smoothstep(t,0,1);

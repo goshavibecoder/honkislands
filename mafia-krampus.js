@@ -1,3 +1,4 @@
+import {loadGuest} from './guest-actors.js?v=193';
 import * as THREE from 'three';
 import {capturePoseAt,MAFIA_CAPTURE} from './mafia-capture.js?v=187';
 import {batchRideMeshes} from './ride-performance.js?v=59';
@@ -172,5 +173,6 @@ export function makeKrampusEntrance(scene,box,m) {
   pose({...capturePoseAt(MAFIA_CAPTURE.release),flight:-1});
   gem.getWorldPosition(origin);
   pose(null);
-  return {pose,actor,dart,doors};
+  const guest=loadGuest("Krampus",{actor,torso,head,limbs,gem});
+  return {pose,actor,dart,doors,dispose:guest.dispose};
 }
