@@ -60,3 +60,16 @@
 @media(max-width:860px) and (min-height:501px){.case-controls{bottom:calc(126px + env(safe-area-inset-bottom))}}
 @media(max-height:500px){.signal-hud article,.signal-hud .night-file{width:min(82%,660px);padding:12px 18px}.signal-hud p{font-size:14px;line-height:1.25}.signal-hud h2{font-size:25px}.case-controls{bottom:calc(65px + env(safe-area-inset-bottom))}}
 @media(max-width:450px){.signal-hud button{letter-spacing:0}.signal-hud output{font-size:13px}.case-controls button{padding:7px}}
+.scare-face{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:black;animation:face-rush .38s ease-in both}
+@keyframes face-rush{from{transform:scale(.42)}to{transform:scale(1.18)}}
+@media(prefers-reduced-motion:reduce){.scare-face{animation:none}}
+.booth-map{position:absolute;top:calc(65px + env(safe-area-inset-top));left:3%;width:clamp(78px,13vw,134px);aspect-ratio:1.55;background:#0b141adc;border:1px solid #d0b67c;pointer-events:none}
+.booth-map:before{content:"";position:absolute;left:34%;width:32%;height:36%;background:#806557}
+.booth-map>*{position:absolute;width:9px;height:9px;transform:translate(-50%,-50%);background:#ffd04c}
+.booth-map i{z-index:1;width:12px;height:14px;background:white;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%)}
+.booth-map u{background:#ff4534;border-radius:50%;box-shadow:0 0 5px red}
+.signal-hud .run-action{background:#ffcc56;color:#15130d}
+.signal-hud .run-action:disabled{background:#211e15db;color:#ffce62;pointer-events:none}
+.signal-hud.pursuit{background:radial-gradient(transparent 48%,#a40c1280)}
+.pursuit .run-action{min-width:110px;min-height:64px}
+@media(max-width:620px){.night-cues{left:29%;width:69%;flex-wrap:wrap}}

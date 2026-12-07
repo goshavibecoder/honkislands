@@ -1,4 +1,4 @@
-import {loadGuest} from './guest-actors.js?v=193';
+import {loadGuest} from './guest-actors.js?v=196';
 import {createOriginalHonkActor} from './original-honk-actors.js?v=180';
 import * as THREE from 'three';
 import {batchRideMeshes} from './ride-performance.js?v=59';
@@ -259,7 +259,7 @@ export function makeNightSet(template){
   return {actor,head,limbs};
  }
  const red=clown(false),mime=clown(true);
- const guest=loadGuest("Clown",red);
+ const guest=loadGuest("Clown",red,mime);
  const ambient=new THREE.HemisphereLight(0xcac4ff,0x9d627a,1.16);
  const lantern=new THREE.PointLight(0xffc984,12,12);
  const rim=new THREE.PointLight(0x68dbed,24,10);
@@ -281,6 +281,17 @@ export function makeNightSet(template){
   guard.group.removeFromParent();
   guard.mesh.material.dispose();guard.dispose();
  }
+ const fuse=group(booth,0,.91,.53);
+ drum(fuse,amber,0,0,0,.102,.102,.45);
+ for(const y of [-.24,.24])drum(fuse,ink,0,y,0,.14,.14,.085);
+ halo(fuse,amber,0,0,0,.39,.014);
+ batchRideMeshes(fuse);
+ const hatch=group(booth,0,.012,4.38);
+ box(hatch,brass,0,0,0,1.63,.016,1.24);
+ box(hatch,ink,0,.012,0,1.48,.012,1.13);
+ for(let i=0;i<6;i++)box(hatch,blue,0,.022,i*.09-.36,1.24,.012,.047);
+ batchRideMeshes(hatch);
+ const bolts=[-1,0,1].map(i=>box(hatch,alarm,i*.35,.031,.34,.25,.018,.13));
  const cells=[-3.38,3.38].map(x=>{
   const cell=group(booth,x,.72,.95);
   drum(cell,aqua,0,0,0,.17,.17,.49);
@@ -297,9 +308,12 @@ export function makeNightSet(template){
    shift=n;pos.set(-.22,0,1.93);guard.group.rotation.y=Math.PI;
    cells.forEach(c=>c.visible=true);
   }
+  fuse.position.x=n.fuseX;fuse.rotation.y=t*1.5;
+  fuse.visible=!n.carry&&n.fuses<3;
+  bolts.forEach((b,i)=>b.material=i<n.fuses?aqua:alarm);
   let distance=0,charged=false;
   if(move&&!n.feed){
-   const step=Math.min(dt,.08)*2.18;
+   const step=Math.min(dt,.08)*(move.lengthSq()>.72?3.85:2.18);
    const x=pos.x,z=pos.z;
    const c=Math.cos(look.x),s=Math.sin(look.x);
    const nextX=clamp(x+(move.x*c+move.y*s)*step,-3.93,3.93);
@@ -368,11 +382,22 @@ export function makeNightSet(template){
   for(const person of [red,mime]){
    const isMime=person===mime;
    const caught=scare&&n.result===(isMime?'mime':'red');
-   if(scare)person.actor.visible=!!caught;
+   const c=n.chase;
+   if(c){
+    person.actor.visible=c.kind===(isMime?'mime':'red');
+    person.actor.position.set(c.x,0,c.z);
+   }
+   if(scare)person.actor.visible=!!caught&&guest.ready;
+   // The loading fallback is a portrait of the same mesh, never the proxy.
+   if(caught&&!guest.ready){
+    camera.position.set(0,1.57,6.2);camera.lookAt(0,1.57,0);
+    camera.fov=2*Math.atan(Math.max(.92,.94/aspect)/2.32)*180/Math.PI;
+    camera.updateProjectionMatrix();
+   }
    if(!person.actor.visible)continue;
    if(caught){
     // Fit the face along the limiting screen axis, allowing for nose depth.
-    const custom=!isMime&&guest.ready,eyeY=custom?1.89:1.57;
+    const custom=guest.ready,eyeY=custom?1.89:1.57;
     const height=custom?Math.max(.46,.58/aspect):Math.max(.92,.94/aspect);
     const gap=1.38+(reduced?.matches?0:1.95*(1-smooth(scare/.43)));
     camera.fov=2*Math.atan(height/2.32)*180/Math.PI;
@@ -380,12 +405,12 @@ export function makeNightSet(template){
     camera.position.set(0,eyeY,6.2);camera.lookAt(0,eyeY,0);
     person.actor.position.set(0,0,6.2-gap);
    }
-   person.actor.rotation.y=Math.atan2(camera.position.x-person.actor.position.x,camera.position.z-person.actor.position.z);
+   person.actor.rotation.y=c?Math.atan2(pos.x-c.x,pos.z-c.z):Math.atan2(camera.position.x-person.actor.position.x,camera.position.z-person.actor.position.z);
    person.head.rotation.z=(isMime?.24:.12)*Math.sin(t*(isMime?1.4:3));
    for(const {leg,arm,s} of person.limbs){
-    const stride=walk&&!isMime?s*.33*Math.sin(t*6):0;
+    const stride=c?(c.stun>0?0:s*.49*Math.sin(t*11)):walk&&!isMime?s*.33*Math.sin(t*6):0;
     leg.rotation.x=stride;
-    arm.rotation.set(caught?-1.63:isMime?-1.39:-stride,0,s*(isMime?.26:.17));
+    arm.rotation.set(caught?-1.63:c?(c.stun>0?-1.9:-.87-stride*.5):isMime?-1.39:-stride,0,s*(isMime?.26:.17));
    }
   }
   ambient.intensity=n.result==='dawn'?3.1:n.power?1.12:.42;
@@ -394,5 +419,5 @@ export function makeNightSet(template){
   return charged;
  }
  shutters.forEach(g=>g.scale.y=.009);
- return {scene,camera,update,releaseGuard,pos};
+ return {scene,camera,update,releaseGuard,pos,guest};
 }

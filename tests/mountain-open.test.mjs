@@ -93,7 +93,7 @@ for(const slug of ['goat-mountain','arcade-district','citadel','carnival','arena
   assert.equal(guard.position.x,3.93);
   assert.match(hud.querySelector('output').textContent,/CAM 01/);
   const scareViews=new Set();
-  for(let i=0;i<415;i++){
+  for(let i=0;i<600;i++){
    v.camera.aspect=i%2?.45:2.18;game.render(.05);
    if(!guard.visible){
     eye.updateMatrixWorld();

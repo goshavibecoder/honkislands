@@ -52,15 +52,23 @@ export function dress(kind,{actor,head,torso=actor,limbs,gem},source){
  return skin;
 }
 
-export function loadGuest(kind,rig){
- let dead=false,skin;
+export function loadGuest(kind,rig,twin){
+ let dead=false,skin,shadow;
  if(typeof location!=='undefined')new GLTFLoader().loadAsync('./models/'+kind+'-193.glb').then(({scene})=>{
   const source=scene.getObjectByProperty('isMesh',true);
   if(dead||!source.material.map){
    source.material.map?.image?.close?.();source.material.map?.dispose();
    source.material.dispose();source.geometry.dispose();return;
   }
+  if(twin){
+   const material=source.material.clone();
+   material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+     '#include <map_fragment>\n diffuseColor.rgb=vec3(dot(diffuseColor.rgb,vec3(.24,.66,.10)));');
+   };
+   shadow=dress(kind,twin,{geometry:source.geometry.clone(),material});
+  }
   skin=dress(kind,rig,source);
  }).catch(error=>console.warn(kind+' fallback',error));
- return {get ready(){return !!skin},dispose(){dead=true;skin?.skeleton.dispose()}};
+ return {get ready(){return !!skin},dispose(){dead=true;shadow?.skeleton.dispose();skin?.skeleton.dispose()}};
 }

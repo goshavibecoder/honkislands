@@ -37,3 +37,24 @@ test('switching away breaks focus and doors cannot stop the mime',()=>{
  while(!night.result)night.step(.05);
  assert.equal(night.result,'mime');
 });
+
+test('a running guard can carry all three fuses to the hatch before dawn',()=>{
+ const night=new CircusNight(()=>.25),p={x:-.22,z:1.93};
+ const dt=1/60;
+ function run(x,z){
+  while(Math.hypot(x-p.x,z-p.z)>.001){
+   const dx=x-p.x,dz=z-p.z,step=Math.min(1,3.85*dt/Math.hypot(dx,dz));
+   if(night.chase?.flash&&Math.hypot(p.x-night.chase.x,p.z-night.chase.z)<1.65)night.flash();
+   p.x+=dx*step;p.z+=dz*step;night.step(dt,p);
+   assert.equal(night.result,'');
+  }
+ }
+ for(let i=0;i<3;i++){
+  const side=Math.sign(night.fuseX);
+  run(night.fuseX,2.04);run(night.fuseX,.53);night.useExit(p);
+  assert.ok(night.carry&&night.chase);
+  run(side*2.45,4.43);
+  run(0,4.43);night.useExit(p);assert.equal(night.fuses,i+1);
+ }
+ night.useExit(p);assert.equal(night.result,'escape');assert.ok(night.time<120);
+});

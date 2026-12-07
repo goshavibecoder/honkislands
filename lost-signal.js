@@ -1,7 +1,7 @@
 import {nightStory} from './night-story.js?v=195';
 import * as THREE from 'three';
-import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=195';
-import {CircusNight} from './circus-night.js?v=195';
+import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=196';
+import {CircusNight} from './circus-night.js?v=196';
 
 const ease=t=>THREE.MathUtils.smoothstep(t,0,1);
 function disposeMeshes(root){
@@ -26,7 +26,9 @@ export function mountLostSignal(viewer){
  <header><button type="button" class="leave-night">‹ Arcade</button>
   <output></output><label><span></span><progress max="100"></progress></label></header>
  <div class="night-cues"><strong></strong><b></b></div>
- <aside class="case-controls"><button class="night-task"></button><button class="turn-booth">Turn</button></aside>
+ <img class="scare-face" src="./assets/milo-face.jpg" hidden alt="">
+ <div class="booth-map"><i></i><em></em><u></u></div>
+ <aside class="case-controls"><button class="run-action"></button><button class="night-task"></button><button class="turn-booth">Turn</button></aside>
  <section class="night-file" hidden><small class="file-id"></small><h2 class="file-title"></h2><p class="file-text"></p><div class="file-choices"></div></section>
  <div class="night-pad" aria-label="Walk"><i></i></div><footer><button class="door-left"></button><nav></nav><button class="door-right"></button></footer>
  <article><h2></h2><p></p><p class="night-rule"></p><button></button></article>`;
@@ -95,7 +97,26 @@ export function mountLostSignal(viewer){
   if(night.feed)switchFeed(0);
   else look.set(Math.cos(look.x)>.7?Math.PI:0,0);
  };
+ const run=get('.run-action'),map=get('.booth-map'),portrait=get('.scare-face');
+ const me=get('.booth-map i'),target=get('.booth-map em'),hunter=get('.booth-map u');
+ function pin(dot,x,z){
+  dot.style.left=(50+x*11)+'%';dot.style.top=(7+17*z)+'%';
+ }
+ run.onclick=()=>{
+  if(phase!=='play'||run.disabled)return;
+  if(night.chase&&!(night.carry&&night.nearTarget(room.pos))){
+   night.flash();tone(780,85,.32);
+  }else{
+   night.useExit(room.pos);tone(260,680,.24);
+   if(night.chase)tone(166,56,.67);
+  }
+  sync();
+ };
  function setPhase(value){
+  hud.classList.remove('pursuit');
+  portrait.hidden=value!=='scare'||room?.guest.ready;
+  portrait.style.filter=night?.result==='mime'?'grayscale(1)':'';
+  map.hidden=value!=='play';
   get('.case-controls').hidden=value!=='play';
   get('.night-file').hidden=value!=='file';
   nextSync=0;
@@ -142,29 +163,29 @@ export function mountLostSignal(viewer){
  get('.leave-night').onclick=cancel;
  function briefing(result=''){
   setPhase(result?'result':'brief');
-  const dawn=result==='dawn';
-  get('article h2').textContent=dawn?'06:00 · Sunrise':
+  const escape=result==='escape',dawn=result==='dawn'||escape;
+  get('article h2').textContent=escape?'Under the ring':dawn?'06:00 · Sunrise':
    result?'Shift over':title;
-  get('article p').textContent=dawn?story.ending():
+  get('article p').textContent=escape?'You crawl beneath the seats. The last ladder opens inside the coin drawer of LOST SIGNAL. You kick it open and tumble back into the arcade.':dawn?story.ending():
    result==='mime'?mimeTip:result?redTip:'Your relief never came. His daughter is calling the booth. '+redTip;
-  get('.night-rule').textContent=result?'':mimeTip+' Walk with the stick or WASD. At 80% or less, collect a cell (+20%).';
+  get('.night-rule').textContent=result?'':mimeTip+' Run at full stick or WASD. Use Flash once per chase. For an early exit, carry three gold fuses to the rear hatch. Taking a fuse draws a hunter. Fit it to trip the alarm and shake them off.';
   get('article button').textContent=dawn?'Back to Arcade':
-   result?'Try again':'Survive until 06:00';
+   result?'Try again':'Begin shift';
  }
  function start(){
   if(!['brief','result'].includes(phase))return;
-  if(night.result==='dawn'){cancel();return}
+  if(night.result==='dawn'||night.result==='escape'){cancel();return}
   night=new CircusNight();look.set(0,0);message='';until=0;interference=0;
   story.reset();setPhase('play');tone(156,79,.44);sync();
  }
  get('article button').onclick=start;
  function switchFeed(i){
-  if(phase!=='play'||night.feed===i)return;
+  if(phase!=='play'||night.chase||night.feed===i)return;
   stop();pad.hidden=!!i;night.switchFeed(i);
   interference=.115;tone(365,62,.076);sync();
  }
  function door(i){
-  if(phase!=='play'||!night.power)return;
+  if(phase!=='play'||night.chase||!night.power)return;
   night.door(i);
   tone(night.doors[i]?160:68,night.doors[i]?48:221,.32,0,i?.72:-.72);
   sync();
@@ -173,6 +194,7 @@ export function mountLostSignal(viewer){
  function keydown(e){
   if(!phase||!viewer.active||e.altKey||e.ctrlKey||e.metaKey)return;
   if(phase==='play'&&!night.feed&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code))held.add(e.code);
+  else if(phase==='play'&&e.code==='KeyF'){if(!e.repeat)run.onclick()}
   else if(e.code==='Escape')cancel();
   else if(['Enter','Space'].includes(e.code)&&['brief','result'].includes(phase)){if(!e.repeat)start()}
   else if(phase==='play'&&['Space','Digit1','Digit2','Digit3','KeyQ','KeyE'].includes(e.code)){
@@ -196,7 +218,19 @@ export function mountLostSignal(viewer){
  hud.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
  function sync(){
   if(phase==='play'){
-   night.stage=story.update(night,room.pos);
+   const c=night.chase,back=night.carry||night.fuses===3;
+   get('footer').hidden=get('.night-task').hidden=!!c;
+   pad.hidden=map.hidden=run.hidden=!!night.feed;
+   if(!c)night.stage=story.update(night,room.pos);
+   const canFit=night.carry&&night.nearTarget(room.pos);
+   run.disabled=c&&!canFit?!c.flash:!night.nearTarget(room.pos);
+   run.textContent=c&&!canFit?(c.flash?'Flash [F]':'Spent'):night.fuses===3?'Escape [F]':
+    (back?'Fit fuse':'Take fuse')+' '+(night.fuses+1)+'/3';
+   pin(me,room.pos.x,room.pos.z);
+   me.style.transform='translate(-50%,-50%) rotate('+(-look.x)+'rad)';
+   pin(target,back?0:night.fuseX,back?4.43:.53);
+   hunter.hidden=!c;if(c)pin(hunter,c.x,c.z);
+   hud.classList.toggle('pursuit',!!c);
    turn.textContent=night.feed?'Booth':Math.cos(look.x)>.7?'Turn around':'Face doors';
   }
   const {time,hour,mime,red,power,feed}=night;
@@ -211,7 +245,7 @@ export function mountLostSignal(viewer){
    b.setAttribute('aria-pressed',String(night.doors[i]));
    b.title=i?'E':'Q';
   });
-  threat.textContent=red.near?(red.side?'Knocking · 03 →':'← 02 · Knocking'):
+  threat.textContent=night.chase?(night.chase.stun>0?'Stunned · ':'Run! · ')+Math.ceil(8-night.chase.age):red.near?(red.side?'Knocking · 03 →':'← 02 · Knocking'):
     time<until?message:'';
   music.textContent=!mime.feed?'':mime.feed===feed?
    'Keep watching'+' '+Math.ceil((2-mime.focus)*10)/10:
@@ -219,8 +253,10 @@ export function mountLostSignal(viewer){
  }
  function play(dt){
   const side=night.red.side;
-  for(const event of night.step(dt)){
+  for(const event of night.step(dt,room.pos)){
    const pan=night.red.side===0?-.86:.86;
+   if(event==='breach'){tone(166,56,.67);sync()}
+   if(event==='evaded'){message='Lost them';until=night.time+1.5;tone(320,480,.21)}
    if(event==='steps'){
     message='Footsteps…';until=night.time+1.8;
     tone(93,52,.21,0,pan);tone(109,56,.18,.37,pan);
@@ -233,9 +269,11 @@ export function mountLostSignal(viewer){
    if(event==='cleared'){tone(671,330,.46);interference=.16}
    if(event==='empty'){tone(374,41,.68);message='Power out';until=night.time+3}
   }
+  if(night.chase&&Math.floor(night.chase.age*3)!==Math.floor((night.chase.age-dt)*3))
+   tone(91,48,.12,0,Math.tanh(night.chase.x-room.pos.x));
   if(night.result){
    night.feed=0;look.set(0,0);
-   if(night.result==='dawn'){
+   if(night.result==='dawn'||night.result==='escape'){
     [392,494,587,784].forEach((hz,i)=>tone(hz,hz,.61,i*.19));
     setPhase('morning');
    }else{
