@@ -214,6 +214,7 @@ export function prepareWinter(root,slug) {
   const positions=[],colors=[],ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
   const gold=new THREE.MeshStandardMaterial({name:'Gilded tree stars',color:0xffd265,emissive:0xffa936,emissiveIntensity:.35,metalness:.38,roughness:.32});
   const baubles=[0xed3c56,0xffcf58,0x40b3d7].map(color=>new THREE.MeshStandardMaterial({name:'Glass bauble',color,emissive:color,emissiveIntensity:.18,metalness:.35,roughness:.22}));
+  const lights=[];
   const bulb=new THREE.IcosahedronGeometry(1,1);
   function tree(x,y,z,height,snowy,festive,solid=true) {
     const ornaments=festive ? [] : null;
@@ -224,15 +225,16 @@ export function prepareWinter(root,slug) {
     }
     if(!festive) return;
     ornaments.forEach((p,i)=>{
+      lights.push([...p,height*.115]);
       const mesh=new THREE.Mesh(bulb,baubles[i%3]); mesh.position.fromArray(p); mesh.scale.setScalar(height*.020); group.add(mesh);
     });
     const star=new THREE.Mesh(starGeometry(.097*height),gold);
-    star.position.set(x,y+height*1.047,z);star.rotation.y=.22;group.add(star);
+    star.position.set(x,y+height*1.047,z);lights.push([...star.position.toArray(),height*.29]);star.rotation.y=.22;group.add(star);
   }
   for(const [i,[x,z,h]] of (profile.trees ?? []).entries()) {
     ray.set(new THREE.Vector3(x,32,z),down);
     const hit=ray.intersectObjects(grounds,false)[0];
-    if(hit) tree(x,hit.point.y,z,h,true,i===0);
+    if(hit) tree(x,hit.point.y,z,h,true,i%3===0);
   }
   for(const [x,y,z,h] of profile.indoor ?? []) {
     const base=new THREE.Mesh(new THREE.CylinderGeometry(h*.105,h*.085,h*.15,12),gold);
@@ -252,6 +254,8 @@ export function prepareWinter(root,slug) {
     tree(p.x,p.y+.35,p.z,1.25,true,false);
   }
   // Branch triangles share their edges across the folded boughs.
+  winterHorizon(positions,colors,slug.charCodeAt(0)*37+slug.length);
+  const glow=treeLights(lights);group.add(glow.points);
   const firs=paintedMesh(positions,colors,'Spruce needles and snow pillows');
   firs.material.side=THREE.DoubleSide;
   group.add(firs);
@@ -259,5 +263,75 @@ export function prepareWinter(root,slug) {
   const weather=snowfall(profile);
   root.add(weather.points);
   weather.points.matrix.copy(root.matrixWorld).invert().decompose(weather.points.position,weather.points.quaternion,weather.points.scale);
-  return {extraBoxes,update:weather.update};
+  return {extraBoxes,update(dt,height){weather.update(dt,height);glow.update(dt,height)}};
+}
+// Distant, non-walkable satellites. Share the spruce vertex buffer and material.
+function winterHorizon(positions,colors,seed) {
+  const rand=seeded(seed);
+  const stone=[0x626588,0x74799c,0x505879,0x828eac].map(c=>new THREE.Color(c));
+  const powder=new THREE.Color(0xeaf7ff), ice=new THREE.Color(0x9ec7e3);
+  function face(a,b,c,tint){
+    positions.push(...a,...b,...c);
+    for(let k=0;k<3;k++) tint.toArray(colors,colors.length);
+  }
+  for(let n=0;n<9;n++){
+    const angle=(n+rand()*.5)*TAU/9, distance=64+rand()*34;
+    const x=Math.cos(angle)*distance,z=Math.sin(angle)*distance;
+    const y=rand()*19-8,r=2.4+rand()*4.6;
+    const rings=[[1,0],[1.04,-.11],[.81,-.52],[.49,-1.04],[.06,-1.56]].map(([radius,h],j)=>
+      Array.from({length:11},(_,i)=>{
+        const a=i*TAU/11+j*.065, w=r*radius*(.87+.24*rand());
+        return [x+w*Math.cos(a)+j*j*.008*r,y+r*(h-(j>1?.27:.035)*rand()),z+w*Math.sin(a)];
+      }));
+    for(let i=0;i<11;i++){
+      const k=(i+1)%11;
+      face([x,y,z],rings[0][k],rings[0][i],powder);
+      for(let j=0;j<4;j++){
+        const a=rings[j],b=rings[j+1];
+        face(a[i],a[k],b[i],j?stone[Math.floor(rand()*4)]:powder);
+        face(b[i],a[k],b[k],j?stone[Math.floor(rand()*3)]:ice);
+      }
+      face([x+r*.13,y-r*1.9,z],rings[4][i],rings[4][k],stone[2]);
+    }
+    for(const [dx,dz,h] of [[-.23,0,1.25],[.28,.22,.81],[.31,-.36,.59]])
+      growFir(positions,colors,x+r*dx,y-.04*r,z+r*dz,r*h,true,rand,null);
+  }
+}
+
+// Single transparent draw for the warm haloes around ornaments and stars.
+function treeLights(lights){
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(lights.flatMap(p=>p.slice(0,3)),3));
+  geometry.setAttribute('radius',new THREE.Float32BufferAttribute(lights.map(p=>p[3]),1));
+  const uniforms={time:{value:0},viewport:{value:720}};
+  const material=new THREE.ShaderMaterial({
+    uniforms, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`
+      attribute float radius;
+      uniform float time,viewport;
+      varying float strength;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        float d=max(.1,-p.z);
+        strength=(.72+.22*sin(time*2.1+position.y*13.+position.x*3.))*smoothstep(.4,1.6,d);
+        p.z+=radius*.20;
+        gl_Position=projectionMatrix*p;
+        gl_PointSize=clamp(radius*viewport*projectionMatrix[1][1]/d,1.,120.);
+      }`,
+    fragmentShader:`
+      varying float strength;
+      void main(){
+        float r=length(gl_PointCoord-.5)*2.;
+        float light=pow(max(0.,1.-r),3.);
+        gl_FragColor=vec4(1.,.66,.25,light*strength*.52);
+      }`
+  });
+  const points=new THREE.Points(geometry,material);
+  points.raycast=()=>{};
+  points.name='Spruce candlelight';
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return {points,update(dt,height){
+    if(!still) uniforms.time.value+=dt;
+    uniforms.viewport.value=height;
+  }};
 }
