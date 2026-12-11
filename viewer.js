@@ -61,7 +61,7 @@ export class IslandViewer {
   this.scene.add(new THREE.HemisphereLight(0xe7f5ff,0x80717f,1.7));const sun=new THREE.DirectionalLight(0xfff1d2,2.2);sun.position.set(10,22,14);this.scene.add(sun);const fill=new THREE.DirectionalLight(0xb5dfff,.65);fill.position.set(-12,7,-8);this.scene.add(fill);
   const pmrem=new THREE.PMREMGenerator(this.renderer),environment=new RoomEnvironment();this.environment=pmrem.fromScene(environment,.04).texture;environment.dispose();pmrem.dispose();this.scene.environment=this.environment;this.scene.environmentIntensity=.55;
   this.controls=new OrbitControls(this.camera,this.renderer.domElement);this.controls.enabled=false;this.controls.enableDamping=true;this.controls.dampingFactor=.07;this.controls.minDistance=.8;this.controls.maxPolarAngle=Math.PI*.49;
-  this.resize=()=>{const w=host.clientWidth||innerWidth,h=host.clientHeight||innerHeight;this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix()};window.addEventListener('resize',this.resize);this.resize();this.bindInput();
+  this.resize=()=>{const w=host.clientWidth||innerWidth,h=host.clientHeight||innerHeight;this.ultra?.resolution(w,h);this.renderer.setSize(w,h);this.camera.aspect=w/h;this.camera.updateProjectionMatrix()};window.addEventListener('resize',this.resize);this.resize();this.bindInput();this.ultra=mountUltra(this,sun);
   this.renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();this.setActive(false);document.getElementById('error-message').textContent='3D rendering was paused. Return to the map and open the island again.';document.getElementById('error').hidden=false});
  }
  async fetchBinary(url,onChunk=()=>{},options={}){return fetchAssetBytes(url,onChunk,options)}
@@ -127,7 +127,7 @@ export class IslandViewer {
    else if(light.isDirectionalLight)light.color.set(light.position.x>0?(circus?0xffdfaa:0xfff1d2):(circus?0xffe5c2:0xb5dfff));
   }
   this.antiqueRoom?.mountLights(this.scene);this.wardrobeAmbush=this.antiqueRoom?.wardrobe?mountWardrobeAmbush(this,this.antiqueRoom.wardrobe):null;
-  this.renderer.toneMappingExposure=this.config.exposure;this.mountainStorm=slug==='goat-mountain'?mountMountainStorm(this,stormAnchor):null;this.reset();this.setMode('walk');this.galleryLift=this.gallery?mountGalleryLift(this,this.gallery):null;this.helicopterExplosion=this.helicopter?createHelicopterExplosion(this.root):null;this.helicopterFlight=this.helicopter?mountHelicopterFlight(this,this.helicopter,{collision:this.helicopterCollision,effects:this.helicopterExplosion}):null;this.islandTransport=this.islandTransportWorld?mountIslandTransport(this,this.islandTransportWorld):null;this.balloonTravel=this.balloonWorld?mountBalloonTravel(this,this.balloonWorld):null;this.knockoutRecovery=slug==='arena'?mountKnockoutRecovery(this):null;this.mountainSki=this.mountainSnow?mountMountainSki(this,this.mountainSnow,createSkiHonk(this.mountainSnow.group,{original:this.originalHonk})):null;this.castleGreeting=slug==='honkhub'?mountCastleGreeting(this):null;this.mafiaFight=slug==='honkhub'?mountMafiaEncounter(this):null;this.resize();progress(.96,'Almost there…');await this.renderer.compileAsync(this.scene,this.camera);await this.mountainStorm?.prepare(this.renderer,this.camera);await this.honkNews?.prepare(this.renderer);this.renderer.render(this.scene,this.camera);progress(1,'Welcome');
+  this.renderer.toneMappingExposure=this.config.exposure;this.mountainStorm=slug==='goat-mountain'?mountMountainStorm(this,stormAnchor):null;this.reset();this.setMode('walk');this.galleryLift=this.gallery?mountGalleryLift(this,this.gallery):null;this.helicopterExplosion=this.helicopter?createHelicopterExplosion(this.root):null;this.helicopterFlight=this.helicopter?mountHelicopterFlight(this,this.helicopter,{collision:this.helicopterCollision,effects:this.helicopterExplosion}):null;this.islandTransport=this.islandTransportWorld?mountIslandTransport(this,this.islandTransportWorld):null;this.balloonTravel=this.balloonWorld?mountBalloonTravel(this,this.balloonWorld):null;this.knockoutRecovery=slug==='arena'?mountKnockoutRecovery(this):null;this.mountainSki=this.mountainSnow?mountMountainSki(this,this.mountainSnow,createSkiHonk(this.mountainSnow.group,{original:this.originalHonk})):null;this.castleGreeting=slug==='honkhub'?mountCastleGreeting(this):null;this.mafiaFight=slug==='honkhub'?mountMafiaEncounter(this):null;this.ultra.apply();this.resize();progress(.96,'Almost there…');await this.renderer.compileAsync(this.scene,this.camera);await this.mountainStorm?.prepare(this.renderer,this.camera);await this.honkNews?.prepare(this.renderer);this.renderer.render(this.scene,this.camera);progress(1,'Welcome');
  }
  reset(){
   if(!this.config||!this.nav)return;this.lostSignal?.cancel();this.mafiaFight?.cancel();this.castleGreeting?.cancel();this.knockoutRecovery?.cancel();this.wardrobeAmbush?.cancel();this.mountainSki?.cancel();this.balloonTravel?.cancel();this.galleryLift?.cancel();this.helicopterFlight?.cancel();this.islandTransport?.cancel();this.camera.position.fromArray(this.config.spawn);const floor=this.floorAt(this.camera.position.x,this.camera.position.z,this.physics?this.config.spawn[1]-this.config.eye+.43:100,200);this.foot=floor??(this.config.spawn[1]-this.config.eye);this.camera.position.y=this.foot+this.config.eye;
@@ -147,7 +147,7 @@ export class IslandViewer {
  }
  canStand(x,z,floor){if(this.castleGreeting&&!this.castleGreeting.canStand(x,z,floor))return false;if(this.architectureCollision&&!this.architectureCollision.canStand(x,z,floor,this.config.eye))return false;if(this.islandTransportWorld&&!this.islandTransportWorld.canStand(x,z,floor))return false;if(this.arenaCircus&&!this.arenaCircus.canStand(x,z,floor,this.config.eye))return false;if(this.gallery&&!this.gallery.canStand(x,z,floor))return false;const r=.17,lo=floor+.22,hi=floor+this.config.eye-.12;for(const b of this.boxes){if(hi>b.min.y&&lo<b.max.y&&x>b.min.x-r&&x<b.max.x+r&&z>b.min.z-r&&z<b.max.z+r)return false}return true}
  stepTo(x,z){if(this.physics){const floor=this.physics.step(x,z,this.foot);if(floor===null)return false;this.camera.position.x=x;this.camera.position.z=z;this.foot=floor;return true}const floor=this.floorAt(x,z,this.foot+.49,1.2);if(floor===null||floor-this.foot>.48||this.foot-floor>.65||!this.canStand(x,z,floor))return false;this.camera.position.x=x;this.camera.position.z=z;this.foot=floor;return true}
- tick(time){this.frame=0;if(!this.active)return;const dt=Math.min((time-(this.previous||time))/1000,.08);this.previous=time;this.renderQuality?.update(dt);
+ tick(time){this.frame=0;if(!this.active)return;const dt=Math.min((time-(this.previous||time))/1000,.08);this.previous=time;if(!this.ultra.active)this.renderQuality?.update(dt);
   if(this.lostSignal?.render(dt)||this.mountainSki?.renderShop?.(dt)){this.frame=requestAnimationFrame(t=>this.tick(t));return}
   if(this.mafiaFight?.active){this.honkNews?.update(0,this);this.mafiaFight.update(dt);this.desktopControls?.update(dt);this.renderer.render(this.mafiaFight.active?this.mafiaFight.scene:this.scene,this.camera);this.frame=requestAnimationFrame(t=>this.tick(t));return}
 
@@ -209,6 +209,7 @@ export class IslandViewer {
   const codes={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD'};document.querySelectorAll('[data-move]').forEach(b=>{b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);this.keys.add(codes[b.dataset.move])});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>this.keys.delete(codes[b.dataset.move]))});
  }
  clear(){
+  this.ultra.disable();
   this.lostSignal?.dispose();this.lostSignal=null;
   this.winter=null;
   this.honkNews?.dispose();this.honkNews=null;
@@ -234,3 +235,155 @@ export class IslandViewer {
 }
 
 
+
+// A repeatable, mipmapped height field for close-up material detail.
+function surfaceGrain(renderer){
+ const n=512,data=new Uint8Array(n*n*4);
+ let seed=8324;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const field=new Float32Array(n*n);
+ for(let size=4;size<=512;size*=2){
+  const grid=Float32Array.from({length:size*size},random);
+  const sample=(i,j)=>grid[(i%size)+(j%size)*size];
+  const weight=.32*Math.pow(4/size,.43);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+   const u=x*size/n,v=y*size/n,i=Math.floor(u),j=Math.floor(v);
+   const a=THREE.MathUtils.smoothstep(u-i,0,1),b=THREE.MathUtils.smoothstep(v-j,0,1);
+   field[x+y*n]+=weight*((1-b)*((1-a)*sample(i,j)+a*sample(i+1,j))+b*((1-a)*sample(i,j+1)+a*sample(i+1,j+1))-.5);
+  }
+ }
+ for(let i=0;i<field.length;i++){
+  data[4*i]=Math.round(255*(field[i]+.5));
+  data[4*i+1]=Math.round(127+85*Math.sin((i%n)*Math.PI/8+field[i]*24)+42*(random()-.5));
+  data[4*i+2]=Math.floor(256*random());data[4*i+3]=255;
+ }
+ const t=new THREE.DataTexture(data,n,n);
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;t.generateMipmaps=true;
+ t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;
+ t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;
+ return t;
+}
+
+// The viewer bakes static meshes in world space, so adjacent panels can share
+// seamless detail even when the source model has no texture coordinates.
+function finishSurface(m,grain,undo){
+ if(!m.isMeshStandardMaterial||m.transparent||m.normalMap||m.bumpMap||m.map||m.emissiveMap)return;
+ const name=(m.name||"").toLowerCase();
+ if(/screen|text|sign|bulb|eye|face|skin|neon|cloud|flame|light|glow|honk|decal/.test(name))return;
+ const kind=/wood|oak|plank|timber|walnut|mahogany|pinewood|bark/.test(name)?1:
+  /snow|frost|powder|ice\b/.test(name)?2:
+  m.metalness>.42||/gold|brass|steel|iron|chrome|metal|bronze/.test(name)?3:
+  /rock|basalt|mortar|cliff|stone|slate|granite|brick|wall|masonry|pavement|sand|mountain|concrete|ground|plaster|marble|paver|gravel|terrain|roof|path/.test(name)?4:0;
+ if(!kind)return;
+ const compile=m.onBeforeCompile,key=m.customProgramCacheKey,baseKey=key.call(m);
+ undo.push(()=>{m.onBeforeCompile=compile;m.customProgramCacheKey=key;m.needsUpdate=true});
+ m.customProgramCacheKey=()=>baseKey+'-island-detail-'+kind;
+ m.onBeforeCompile=function(shader,renderer){
+  compile.call(this,shader,renderer);
+  shader.uniforms.islandGrain={value:grain};
+  shader.vertexShader='varying vec3 islandP;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   islandP=transformed;
+   #include <project_vertex>`);
+  shader.fragmentShader='uniform sampler2D islandGrain; varying vec3 islandP;\n'+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+   #include <normal_fragment_maps>
+   vec3 w=abs(inverseTransformDirection(normal,viewMatrix));
+   w*=w; w*=w; w/=max(dot(w,vec3(1.)),.001);
+   vec3 q=islandP*${[0,'.62','1.35','1.1','.52'][kind]};
+   vec3 grain=texture2D(islandGrain,q.zy).rgb*w.x+texture2D(islandGrain,q.xz).rgb*w.y+texture2D(islandGrain,q.xy).rgb*w.z-.5;
+   float heightDetail=${['','grain.g*.00075+grain.r*.003','grain.b*.00046+grain.r*.002','grain.g*.00012+grain.b*.00005','grain.r*.009+grain.b*.00065'][kind]};
+   vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+   vec3 tx=cross(dy,normal),ty=cross(normal,dx);
+   float detG=dot(dx,tx);
+   vec3 slope=(dFdx(heightDetail)*tx+dFdy(heightDetail)*ty)*sign(detG)/max(abs(detG),1.e-9);
+   normal=normalize(normal-slope/(1.+length(slope)*2.));
+   diffuseColor.rgb*=1.+${['','grain.g*.29+grain.r*.55','grain.r*.26+grain.b*.07','grain.r*.13','grain.r*.74+grain.b*.105'][kind]};
+   roughnessFactor=clamp(roughnessFactor+grain.r*.2+grain.b*.07,.075,1.);
+  `);
+ };
+ m.needsUpdate=true;
+}
+
+function mountUltra(viewer,sun){
+ const {renderer,renderQuality}=viewer;
+ const mobile=renderQuality.mobile,shadow=sun.shadow,undo=[];
+ const button=document.createElement('button');
+ button.id='ultra';button.type='button';button.title='Ultra graphics · higher battery use';
+ button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9l5-6h8l5 6-9 12zM3 9h18M8 3l4 6 4-6M12 9v12"/></svg>Ultra';
+ const style=document.createElement('style');
+ style.textContent=`
+ #world .view-switch #ultra{position:absolute;right:0;top:calc(100% + 12px);display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:7px 13px;font-size:13px;border-radius:14px;border:2px solid #ffe2a3;background:#fff6df;color:#65422c;box-shadow:0 2px 0 1px #955024,0 4px 9px #44211330;touch-action:manipulation}
+ #world .view-switch #ultra[aria-pressed=true]{background:linear-gradient(#dd3c50,#a3102d);color:#fff8d7;box-shadow:0 2px 0 1px #7e1628,0 0 13px #ffc76280}
+ #ultra svg{width:18px;height:18px;stroke-width:2}
+ #ultra[aria-pressed=true] svg{fill:#ffce50;stroke:#fff5be}
+ `;
+ document.head.append(style);document.querySelector('.view-switch').append(button);
+ let enabled=false,grain=null,active=false;
+ const storage='honk-ultra-v1';
+ try{enabled=localStorage.getItem(storage)==='on'}catch{}
+ const sync=()=>button.setAttribute('aria-pressed',String(enabled));
+ sync();
+ function resolution(w,h){
+  if(!active)return;
+  const limit=renderer.capabilities.maxTextureSize;
+  const ratio=Math.min(Math.max(2,devicePixelRatio),3,Math.sqrt((mobile?4800000:10000000)/(w*h)),limit/Math.max(w,h));
+  if(renderer.getPixelRatio()!==ratio)renderer.setPixelRatio(ratio);
+ }
+ function disable(){
+  if(!active)return;
+  active=false;
+  while(undo.length)undo.pop()();
+  sun.castShadow=false;renderer.shadowMap.enabled=false;
+  shadow.map?.dispose();shadow.map=null;
+  renderQuality.configure(viewer.config.pixelRatio||1.6);
+ }
+ function apply(){
+  disable();
+  if(!enabled||!viewer.staticGroup)return;
+  active=true;
+  grain??=surfaceGrain(renderer);
+  const materials=new Set(),textures=new Set();
+  viewer.staticGroup.traverse(o=>{
+   if(o.isMesh&&!materials.has(o.material)){
+    materials.add(o.material);finishSurface(o.material,grain,undo);
+   }
+  });
+  for(const group of [viewer.root,viewer.staticGroup])group.traverse(o=>{
+   if(!o.isMesh)return;
+   const mats=Array.isArray(o.material)?o.material:[o.material];
+   if(!mats.some(m=>!m.transparent&&m.depthWrite&&m.colorWrite))return;
+   const {castShadow,receiveShadow}=o;
+   undo.push(()=>{o.castShadow=castShadow;o.receiveShadow=receiveShadow});
+   o.castShadow=o.receiveShadow=true;
+   for(const m of mats)for(const t of [m.map,m.normalMap,m.roughnessMap,m.metalnessMap,m.aoMap]){
+    if(!t||textures.has(t)||t.isVideoTexture||t.isRenderTargetTexture)continue;
+    textures.add(t);
+    const old=t.anisotropy,max=renderer.capabilities.getMaxAnisotropy();
+    if(max>old){
+     undo.push(()=>{t.anisotropy=old;t.needsUpdate=true});
+     t.anisotropy=max;t.needsUpdate=true;
+    }
+   }
+  });
+  const sunPos=sun.position.clone();
+  undo.push(()=>sun.position.copy(sunPos));
+  sun.position.set(-24,38,30);
+  const size=Math.min(mobile?2048:4096,renderer.capabilities.maxTextureSize);
+  shadow.mapSize.set(size,size);
+  Object.assign(shadow.camera,{left:-23,right:23,bottom:-23,top:23,near:.5,far:105});
+  shadow.camera.updateProjectionMatrix();
+  shadow.bias=-.00012;shadow.normalBias=.027;shadow.radius=mobile?1.5:2.5;
+  shadow.intensity=.88;sun.castShadow=true;
+  renderer.shadowMap.type=THREE.PCFShadowMap;
+  renderer.shadowMap.enabled=true;renderer.shadowMap.needsUpdate=true;
+  viewer.resize();
+ }
+ button.addEventListener('click',()=>{
+  enabled=!enabled;sync();
+  try{localStorage.setItem(storage,enabled?'on':'off')}catch{}
+  apply();
+ });
+ renderer.domElement.addEventListener('webglcontextlost',()=>{
+  enabled=false;sync();disable();try{localStorage.removeItem(storage)}catch{}
+ });
+ return {apply,disable,resolution,get active(){return active}};
+}
