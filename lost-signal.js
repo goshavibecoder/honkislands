@@ -835,7 +835,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
   if(e.pointerId===trigger)trigger=null;
   if(e.pointerId===drag?.id)drag=null;
  };
- ride.onclick=interact;$('.out').onclick=leave;$('.shift').onclick=classic;
+ ride.onpointerdown=e=>{if(e.button===0){e.preventDefault();interact()}};ride.onkeydown=e=>{if(e.key==='Enter')interact()};$('.out').onclick=leave;$('.shift').onclick=classic;
  $('.again').onclick=reset;$('.free').onclick=()=>{free=true;end=false;$('.result').hidden=true;health=100;shots.forEach(s=>s.orb.visible=false)};
  reset();
  return {key,
