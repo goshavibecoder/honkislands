@@ -367,7 +367,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  const city=group(scene);
  const loadTexture=path=>{
   const img=warmDistrict(path),t=new T.Texture();
-  const ready=()=>{t.image=img;t.needsUpdate=true};
+  const ready=()=>{if(t.image)t.dispose();t.image=img;t.needsUpdate=true};
   if(img.naturalWidth)ready();
   else {
    const tile=document.createElement('canvas');tile.width=tile.height=1;
