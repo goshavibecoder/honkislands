@@ -1,7 +1,5 @@
-import {nightStory} from './night-story.js?v=195';
 import * as THREE from 'three';
-import {makeCabinet,makeNightSet} from './lost-signal-scene.js?v=196';
-import {CircusNight} from './circus-night.js?v=196';
+import {makeCabinet} from './lost-signal-scene.js?v=202';
 
 const ease=t=>THREE.MathUtils.smoothstep(t,0,1);
 function disposeMeshes(root){
@@ -17,38 +15,20 @@ function disposeMeshes(root){
 export function mountLostSignal(viewer){
  const {cabinet,screen,portal,cracks,bounds}=makeCabinet(viewer.root);
  const host=document.getElementById('world'),hud=document.createElement('section');
- const names=['Booth','Ring','Props','Mirrors'];
- const title='The night shift';
- const redTip='Redhead knocks. Check the booth, close his door and reopen it after he leaves. Closed doors drain power.';
- const mimeTip='Music box? Find the mime on CCTV and watch for 2 seconds. Doors cannot stop him.';
  hud.className='signal-hud';hud.hidden=true;
  hud.innerHTML=`<div class="signal-shade"></div>
  <header><button type="button" class="leave-night">‹ Arcade</button>
-  <output></output><label><span></span><progress max="100"></progress></label></header>
- <div class="night-cues"><strong></strong><b></b></div>
- <img class="scare-face" src="./assets/milo-face.jpg" hidden alt="">
- <div class="booth-map"><i></i><em></em><u></u></div>
- <aside class="case-controls"><button class="run-action"></button><button class="night-task"></button><button class="turn-booth">Turn</button></aside>
- <section class="night-file" hidden><small class="file-id"></small><h2 class="file-title"></h2><p class="file-text"></p><div class="file-choices"></div></section>
- <div class="night-pad" aria-label="Walk"><i></i></div><footer><button class="door-left"></button><nav></nav><button class="door-right"></button></footer>
- <article><h2></h2><p></p><p class="night-rule"></p><button></button></article>`;
+  <output></output></header>`;
  host.append(hud);
- const get=s=>hud.querySelector(s),shade=get('.signal-shade'),score=get('output'),card=get('article');
- const meter=get('progress'),percent=get('span'),threat=get('strong'),music=get('b');
- const doors=[get('.door-left'),get('.door-right')],feeds=names.map((name,i)=>{
-  const button=document.createElement('button');
-  button.textContent=(i?'0'+i+' ':'')+name;
-  button.title=i?'CAM '+i:'Space';
-  button.onclick=()=>switchFeed(i);get('nav').append(button);
-  return button;
- });
+ const shade=hud.querySelector('.signal-shade');
+ hud.querySelector('output').textContent='MIDNIGHT RUN';
+ hud.querySelector('.leave-night').onclick=cancel;
  const camera=viewer.camera,player=camera.position,carol=document.getElementById('holiday-carol');
  const ray=new THREE.Raycaster(),center=screen.getWorldPosition(new THREE.Vector3());
  const front=cabinet.getWorldDirection(new THREE.Vector3());
  const approach=center.clone().addScaledVector(front,.95);
  const facing=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),cabinet.rotation.y);
- const look=new THREE.Vector2();
- let district,room,night,saved,audio,phase='',age,drag,message,until,interference;
+ let district,saved,audio,phase='',age;
  function tone(a,b,duration,delay=0,pan=0){
   if(!audio)return;
   const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+delay;
@@ -72,62 +52,18 @@ export function mountLostSignal(viewer){
   if(ray.intersectObjects(blockers,true).length)return null;
   return {action:'lost-signal',title:'Inspect LOST SIGNAL'};
  }
- const pad=get('.night-pad'),knob=get('.night-pad i');
- const stick=new THREE.Vector2(),move=new THREE.Vector2(),held=new Set();
- let finger=null;
- function stopPad(){finger=null;stick.set(0,0);knob.style.transform=''}
- function stop(){held.clear();stopPad();drag=null}
- pad.onpointermove=e=>{
-  if(finger!==e.pointerId)return;
-  const r=pad.getBoundingClientRect(),a=r.width*.33;
-  stick.set((e.clientX-r.left-r.width/2)/a,(e.clientY-r.top-r.height/2)/a).clampLength(0,1);
-  knob.style.transform='translate('+stick.x*a+'px,'+stick.y*a+'px)';
- };
- pad.onpointerdown=e=>{
-  if(finger!==null)return;
-  finger=e.pointerId;pad.setPointerCapture(finger);pad.onpointermove(e);
- };
- pad.onlostpointercapture=pad.onpointerup=pad.onpointercancel=e=>{if(e.pointerId===finger)stopPad()};
- const release=e=>held.delete(e.code);
- window.addEventListener('keyup',release,true);
- window.addEventListener('blur',stop);
- const story=nightStory(get,setPhase,tone),turn=get('.turn-booth');
- let nextSync=0;
- turn.onclick=()=>{
-  if(night.feed)switchFeed(0);
-  else look.set(Math.cos(look.x)>.7?Math.PI:0,0);
- };
- const run=get('.run-action'),map=get('.booth-map'),portrait=get('.scare-face');
- const me=get('.booth-map i'),target=get('.booth-map em'),hunter=get('.booth-map u');
- function pin(dot,x,z){
-  dot.style.left=(50+x*11)+'%';dot.style.top=(7+17*z)+'%';
- }
- run.onclick=()=>{
-  if(phase!=='play'||run.disabled)return;
-  if(night.chase&&!(night.carry&&night.nearTarget(room.pos))){
-   night.flash();tone(780,85,.32);
-  }else{
-   night.useExit(room.pos);tone(260,680,.24);
-   if(night.chase)tone(166,56,.67);
-  }
-  sync();
- };
+
  function setPhase(value){
-  hud.classList.remove('pursuit');
-  portrait.hidden=value!=='scare'||room?.guest.ready;
-  portrait.style.filter=night?.result==='mime'?'grayscale(1)':'';
-  map.hidden=value!=='play';
-  get('.case-controls').hidden=value!=='play';
-  get('.night-file').hidden=value!=='file';
-  nextSync=0;
-  stop();pad.hidden=value!=='play'||!!night?.feed;
-  phase=value;age=0;drag=null;
+  age=0;phase=value;hud.hidden=!value;
   host.classList.toggle('signal-active',!!value);
-  hud.hidden=!value;
-  get('footer').hidden=get('.night-cues').hidden=get('label').hidden=value!=='play';
-  card.hidden=!['brief','result'].includes(value);
   viewer.clearWalkInput();
  }
+ function keydown(e){
+  if(!phase||!viewer.active||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(district)district.key(e);
+  else if(e.code==='Escape'){cancel();e.preventDefault();e.stopImmediatePropagation()}
+ }
+ window.addEventListener('keydown',keydown,true);
  function begin(){
   if(phase||!viewer.active||viewer.mode!=='walk'||viewer.desktopControls?.menuOpen)return;
 
@@ -135,18 +71,14 @@ export function mountLostSignal(viewer){
   viewer.desktopControls?.reset();
   saved={position:player.clone(),rotation:camera.quaternion.clone(),fov:camera.fov,
    yaw:viewer.yaw,pitch:viewer.pitch,muted:carol.muted};
-  if(viewer.renderQuality?.mobile){
-   saved.quality=viewer.renderQuality.cap;
-   viewer.renderQuality.configure(Math.min(saved.quality,1.2));
-  }
+  saved.ratio=viewer.renderer.getPixelRatio();
   carol.muted=true;
   try{
    const Audio=window.AudioContext||window.webkitAudioContext;
    if(Audio){audio=new Audio();void audio.resume().catch(()=>{})}
   }catch{}
   tone(53,1260,1.7);tone(309,47,.42,1.48);
-  night=new CircusNight();look.set(0,0);interference=0;hud.classList.remove('night-camera');
-  shade.style.opacity='0';score.textContent='LOST SIGNAL';
+  shade.style.opacity='0';
   setPhase('pull');
  }
  function cancel(){
@@ -156,141 +88,18 @@ export function mountLostSignal(viewer){
   player.copy(saved.position);camera.quaternion.copy(saved.rotation);
   camera.fov=saved.fov;camera.updateProjectionMatrix();
   viewer.motion.reset(saved.yaw,saved.pitch);
-  if(saved.quality)viewer.renderQuality.configure(saved.quality);
+  viewer.renderer.setPixelRatio(saved.ratio);
+  viewer.resize();
   carol.muted=saved.muted;
   portal.uniforms.time.value=-1;cracks.visible=true;
   if(audio){void audio.close().catch(()=>{});audio=null}
   saved=null;
  }
- get('.leave-night').onclick=cancel;
- function briefing(result=''){
-  setPhase(result?'result':'brief');
-  const escape=result==='escape',dawn=result==='dawn'||escape;
-  get('article h2').textContent=escape?'Under the ring':dawn?'06:00 · Sunrise':
-   result?'Shift over':title;
-  get('article p').textContent=escape?'You crawl beneath the seats. The last ladder opens inside the coin drawer of LOST SIGNAL. You kick it open and tumble back into the arcade.':dawn?story.ending():
-   result==='mime'?mimeTip:result?redTip:'Your relief never came. His daughter is calling the booth. '+redTip;
-  get('.night-rule').textContent=result?'':mimeTip+' Run at full stick or WASD. Use Flash once per chase. For an early exit, carry three gold fuses to the rear hatch. Taking a fuse draws a hunter. Fit it to trip the alarm and shake them off.';
-  get('article button').textContent=dawn?'Back to Arcade':
-   result?'Try again':'Begin shift';
- }
- function start(){
-  if(!['brief','result'].includes(phase))return;
-  if(night.result==='dawn'||night.result==='escape'){cancel();return}
-  night=new CircusNight();look.set(0,0);message='';until=0;interference=0;
-  story.reset();setPhase('play');tone(156,79,.44);sync();
- }
- get('article button').onclick=start;
- function switchFeed(i){
-  if(phase!=='play'||night.chase||night.feed===i)return;
-  stop();pad.hidden=!!i;night.switchFeed(i);
-  interference=.115;tone(365,62,.076);sync();
- }
- function door(i){
-  if(phase!=='play'||night.chase||!night.power)return;
-  night.door(i);
-  tone(night.doors[i]?160:68,night.doors[i]?48:221,.32,0,i?.72:-.72);
-  sync();
- }
- doors.forEach((button,i)=>button.onclick=()=>door(i));
- function keydown(e){
-  if(!phase||!viewer.active||e.altKey||e.ctrlKey||e.metaKey)return;
-  if(district){district.key(e);return}
-  if(phase==='play'&&!night.feed&&/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(e.code))held.add(e.code);
-  else if(phase==='play'&&e.code==='KeyF'){if(!e.repeat)run.onclick()}
-  else if(e.code==='Escape')cancel();
-  else if(['Enter','Space'].includes(e.code)&&['brief','result'].includes(phase)){if(!e.repeat)start()}
-  else if(phase==='play'&&['Space','Digit1','Digit2','Digit3','KeyQ','KeyE'].includes(e.code)){
-   if(e.repeat)return;
-   if(e.code==='KeyQ'||e.code==='KeyE')door(e.code==='KeyE'?1:0);
-   else switchFeed(e.code==='Space'?0:Number(e.code.slice(-1)));
-  }else return;
-  e.preventDefault();e.stopImmediatePropagation();
- }
- window.addEventListener('keydown',keydown,true);
- hud.onpointerdown=e=>{
-  if(phase!=='play'||night.feed||drag||e.target.closest?.('button,.night-pad'))return;
-  hud.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY};
- };
- hud.onpointermove=e=>{
-  if(drag?.id!==e.pointerId)return;
-  look.x=(look.x-(e.clientX-drag.x)*.009)%(2*Math.PI);
-  look.y=THREE.MathUtils.clamp(look.y-(e.clientY-drag.y)*.003,-.36,.32);
-  drag.x=e.clientX;drag.y=e.clientY;
- };
- hud.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
- function sync(){
-  if(phase==='play'){
-   const c=night.chase,back=night.carry||night.fuses===3;
-   get('footer').hidden=get('.night-task').hidden=!!c;
-   pad.hidden=map.hidden=run.hidden=!!night.feed;
-   if(!c)night.stage=story.update(night,room.pos);
-   const canFit=night.carry&&night.nearTarget(room.pos);
-   run.disabled=c&&!canFit?!c.flash:!night.nearTarget(room.pos);
-   run.textContent=c&&!canFit?(c.flash?'Flash [F]':'Spent'):night.fuses===3?'Escape [F]':
-    (back?'Fit fuse':'Take fuse')+' '+(night.fuses+1)+'/3';
-   pin(me,room.pos.x,room.pos.z);
-   me.style.transform='translate(-50%,-50%) rotate('+(-look.x)+'rad)';
-   pin(target,back?0:night.fuseX,back?4.43:.53);
-   hunter.hidden=!c;if(c)pin(hunter,c.x,c.z);
-   hud.classList.toggle('pursuit',!!c);
-   turn.textContent=night.feed?'Booth':Math.cos(look.x)>.7?'Turn around':'Face doors';
-  }
-  const {time,hour,mime,red,power,feed}=night;
-  const clock='0'+hour+':'+String(Math.floor(time*3)%60).padStart(2,'0');
-  score.textContent=(feed?'● CAM 0'+feed+'   ':'')+clock;
-  percent.textContent='ϟ '+Math.ceil(power)+'%';meter.value=power;
-  hud.classList.toggle('night-camera',feed!==0);
-  feeds.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===feed)));
-  doors.forEach((b,i)=>{
-   b.disabled=!power;
-   b.textContent=(i?'03 →':'← 02')+' · '+(night.doors[i]?'Open':'Shut');
-   b.setAttribute('aria-pressed',String(night.doors[i]));
-   b.title=i?'E':'Q';
-  });
-  threat.textContent=night.chase?(night.chase.stun>0?'Stunned · ':'Run! · ')+Math.ceil(8-night.chase.age):red.near?(red.side?'Knocking · 03 →':'← 02 · Knocking'):
-    time<until?message:'';
-  music.textContent=!mime.feed?'':mime.feed===feed?
-   'Keep watching'+' '+Math.ceil((2-mime.focus)*10)/10:
-   '♫ Music box'+' · '+Math.ceil(mime.next-time);
- }
- function play(dt){
-  const side=night.red.side;
-  for(const event of night.step(dt,room.pos)){
-   const pan=night.red.side===0?-.86:.86;
-   if(event==='breach'){tone(166,56,.67);sync()}
-   if(event==='evaded'){message='Lost them';until=night.time+1.5;tone(320,480,.21)}
-   if(event==='steps'){
-    message='Footsteps…';until=night.time+1.8;
-    tone(93,52,.21,0,pan);tone(109,56,.18,.37,pan);
-   }
-   if(event==='knock')for(let i=0;i<3;i++)tone(137,42,.16,i*.22,pan);
-   if(event==='blocked'){
-    tone(108,47,.5);message=(side===0?'02':'03')+' · Clear';until=night.time+2.4;
-   }
-   if(event==='music')[659,784,988,698,587,659].forEach((hz,i)=>tone(hz,hz*.99,.41,i*.24));
-   if(event==='cleared'){tone(671,330,.46);interference=.16}
-   if(event==='empty'){tone(374,41,.68);message='Power out';until=night.time+3}
-  }
-  if(night.chase&&Math.floor(night.chase.age*3)!==Math.floor((night.chase.age-dt)*3))
-   tone(91,48,.12,0,Math.tanh(night.chase.x-room.pos.x));
-  if(night.result){
-   night.feed=0;look.set(0,0);
-   if(night.result==='dawn'||night.result==='escape'){
-    [392,494,587,784].forEach((hz,i)=>tone(hz,hz,.61,i*.19));
-    setPhase('morning');
-   }else{
-    tone(165,39,.92);tone(212,58,.68);setPhase('scare');
-   }
-  }
-  if(night.result||night.time>=nextSync){sync();nextSync=night.time+.075}
- }
  function render(dt){
   if(!phase)return false;
   viewer.desktopControls?.update(dt);
-  if(viewer.desktopControls?.menuOpen){stop();return true}
+  if(viewer.desktopControls?.menuOpen){district?.stop();return true}
   if(district){district.draw(dt);return true}
-  if(phase==='file')return true;
   age+=dt;
   if(phase==='pull'){
    const align=ease(age/.76),pull=Math.min(1,Math.max(0,(age-.76)/.98))**2;
@@ -301,32 +110,16 @@ export function mountLostSignal(viewer){
    shade.style.opacity=String(ease((age-1.68)/.18));
    viewer.renderer.render(viewer.scene,camera);
    if(age>=1.88){
-    const classic=()=>{
-     district?.dispose();district=null;
-     room??=makeNightSet(viewer.originalHonk);
-     briefing();score.textContent='00:00 – 06:00';
-    };
     setPhase('district');
-    try{district=nightDistrict(viewer,hud,tone,cancel,classic,audio);district.draw(0)}
-    catch(error){console.error(error);classic()}
+    try{district=nightDistrict(viewer,hud,tone,cancel,audio);district.draw(0)}
+    catch(error){console.error(error);cancel()}
    }
-  }else{
-   if(phase==='play')play(dt);
-   if((phase==='scare'||phase==='morning')&&age>1.35)briefing(night.result);
-   interference=Math.max(0,interference-dt);
-   shade.style.opacity=String(phase==='brief'?1-ease(age/.42):interference*5);
-   const key=(k,a)=>Number(held.has('Key'+k)||held.has('Arrow'+a));
-   move.set(stick.x+key('D','Right')-key('A','Left'),stick.y+key('S','Down')-key('W','Up')).clampLength(0,1);
-   if(room.update(night,camera.aspect,age,dt,look,phase==='scare'?age+.001:0,phase==='play'?move:null)){
-    tone(420,870,.22);message='+20%';until=night.time+1.4;sync();
-   }
-   viewer.renderer.render(room.scene,room.camera);
   }
   return true;
  }
  return {bounds,pick,begin,cancel,render,get active(){return !!phase},
-  get cinematic(){return !!phase&&phase!=='play'},
-  dispose(){cancel();window.removeEventListener('keyup',release,true);window.removeEventListener('blur',stop);window.removeEventListener('keydown',keydown,true);hud.remove();disposeMeshes(cabinet);if(room){room.releaseGuard();disposeMeshes(room.scene)}}
+  get cinematic(){return !!phase},
+  dispose(){cancel();window.removeEventListener('keydown',keydown,true);hud.remove();disposeMeshes(cabinet)}
  };
 }
 
@@ -344,7 +137,7 @@ function warmDistrict(name){
 import {createOriginalHonkActor} from './original-honk-actors.js?v=180';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
-function nightDistrict(viewer,hud,tone,leave,classic,audio){
+function nightDistrict(viewer,hud,tone,leave,audio){
  let engine,volume;
  if(audio){
   engine=audio.createOscillator();volume=audio.createGain();
@@ -374,7 +167,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
    const ctx=tile.getContext('2d');ctx.fillStyle=path==='district'?'#847e7a':'#524943';ctx.fillRect(0,0,1,1);
    t.image=tile;t.needsUpdate=true;img.addEventListener('load',ready,{once:true});
   }
-  t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,viewer.renderer.capabilities.getMaxAnisotropy());return t;
+  t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(16,viewer.renderer.capabilities.getMaxAnisotropy());return t;
  };
 
  // Bake the buildings and vehicle panels into two vertex-coloured draws per assembly.
@@ -397,7 +190,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  const box=(...args)=>part(city,...args);
  function paint(w,h,fn){
   const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);
-  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(12,viewer.renderer.capabilities.getMaxAnisotropy());return t;
  }
  const sky=mesh(scene,new T.SphereGeometry(160,48,32),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -421,7 +214,8 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
    gl_FragColor=vec4(c,1.);
    #include <colorspace_fragment>
   }`}),0,0,0);
- const road=paint(2048,2048,(c,w,h)=>{
+ const roadSize=viewer.ultra.active?4096:2048;
+ const road=paint(roadSize,roadSize,(c,w,h)=>{
   c.fillStyle='#343739';c.fillRect(0,0,w,h);
   for(let i=0;i<52000;i++){c.fillStyle=i%2?'#918db921':'#110d232a';c.fillRect(rand()*w,rand()*w,rand()*6,rand()*3)}
   c.translate(w/2,h/2);c.scale(w/80,w/80);
@@ -480,7 +274,13 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  ground.rotation.x=-pi/2;
  function renderDistrict(){
   const r=viewer.renderer,canvas=r.domElement;
-  const factor=Math.min(.75,Math.sqrt((viewer.ultra?.active?830000:355000)/(canvas.width*canvas.height)));
+  // Use the actual display density inside the cabinet, independently of island scaling.
+  const wCSS=canvas.clientWidth||innerWidth,hCSS=canvas.clientHeight||innerHeight;
+  const ultra=viewer.ultra?.active,mobile=viewer.renderQuality.mobile;
+  const budget=mobile?(ultra?5200000:3500000):(ultra?10000000:5500000);
+  const ratio=Math.min(3,Math.max(ultra?2:1.4,devicePixelRatio),Math.sqrt(budget/(wCSS*hCSS)),r.capabilities.maxTextureSize/Math.max(wCSS,hCSS));
+  if(Math.abs(r.getPixelRatio()-ratio)>.001)r.setPixelRatio(ratio);
+  const factor=Math.min(.85,Math.sqrt((ultra?1250000:620000)/(canvas.width*canvas.height)));
   const w=Math.max(1,Math.floor(canvas.width*factor)),h=Math.max(1,Math.floor(canvas.height*factor));
   if(mirror.width!==w||mirror.height!==h)mirror.setSize(w,h);
   eye.position.copy(camera.position);eye.position.y*=-1;
@@ -506,6 +306,14 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  }
  const facades=loadTexture('district');
  const facadeMat=new T.MeshBasicMaterial({map:facades,toneMapped:false,vertexColors:true});
+ // Restore small edges on the storefronts while retaining mip filtering at distance.
+ facadeMat.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   vec3 texel=texture2D(map,vMapUv).rgb;
+   vec3 soft=texture2D(map,vMapUv,1.35).rgb;
+   diffuseColor.rgb*=clamp(texel+.43*(texel-soft),.0,1.);
+  `);
+ };
  const blocks=[];
  for(let i=0;i<4;i++){
   const x=i%2?16:-16,z=i<2?-16:16,h=[14,17,13,15][i];
@@ -524,6 +332,15 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
    }
    face.setAttribute('color',new T.Float32BufferAttribute(shading,3));
    mesh(city,face,facadeMat,x+s*10.025,h/2+.065,z+c*10.025).rotation.y=a;
+   panel(0,.26,10.069,19.6,.16,.11,0x43403c);
+   const cornice=h*[.239,.274,.236,.151][id];
+   panel(0,cornice+.17,10.12,20,.12,.31,0x706960);
+   panel(0,cornice+.25,10.13,20,.045,.34,0xafaba1);
+   for(const side of [-1,1]){
+    panel(side*9.46,1.1,10.13,.06,1.9,.08,0x514d46);
+    panel(side*9.46,2.15,10.14,.32,.18,.14,0x242226);
+    panel(side*9.46,2.105,10.215,.24,.035,.026,0xffedcc,true);
+   }
    panel(0,.135,10.92,21.98,.115,.14,0x95918d);
    for(let u=-10;u<=10;u+=1.7)panel(u,.151,10.5,.019,.009,1,0x484346);
    for(const side of [-1,1]){
@@ -632,10 +449,50 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  }
  const actor=createOriginalHonkActor(viewer.originalHonk,{height:1.82,name:'HONK • Midnight driver'});
  const hero=group(scene),pos=hero.position;hero.add(actor.group);pool(hero,1.75,1.25);
- const blaster=group(hero,-.48,.855,.48);
- part(blaster,0,0,0,.19,.18,.48,0x6930bf);part(blaster,0,0,.2,.15,.14,.22,teal,true);
- part(blaster,0,0,.35,.1,.1,.18,pink,true);bake(blaster);
- const tip=mesh(blaster,new T.IcosahedronGeometry(.125),flat(0xfff2bc),0,0,.46);
+ // The stylized player's prop follows the animated palm.
+ const pistol=group(hero);
+ const ink=0x181a1c,steel=0x555961;
+ part(pistol,0,.003,-.01,.084,.19,.088,ink,false,'X',-.16);
+ part(pistol,0,-.088,.005,.093,.029,.108,0x252628);
+ part(pistol,0,.093,.101,.091,.081,.354,steel);
+ part(pistol,0,.047,.112,.083,.033,.303,0x222329);
+ part(pistol,0,.132,.099,.073,.014,.338,0x34383d);
+ for(const side of [-1,1]){
+  for(let i=0;i<7;i++)part(pistol,.046*side,.096,-.057+i*.013,.004,.058,.006,0x282930,false,'X',-.18);
+  part(pistol,.03*side,.147,-.049,.018,.021,.037,ink);
+  part(pistol,.047*side,.104,.156,.003,.011,.184,0x868991);
+ }
+ part(pistol,0,.146,.245,.015,.022,.022,ink);
+ part(pistol,0,.092,.28,0,0,0,ink,false,'X',pi/2,new T.CylinderGeometry(.026,.026,.012,16));
+ part(pistol,0,.002,.109,.02,.081,.014,ink);
+ part(pistol,0,-.034,.07,.02,.014,.08,ink);
+ bake(pistol);
+ pistol.children[0].material.roughness=.35;
+ const tip=group(pistol,0,.092,.288);
+ const light=new T.PointLight(0xffb25e,0,2.8);tip.add(light);
+ const pulse=new T.Sprite(new T.SpriteMaterial({map:shade,color:0xff9a38,blending:T.AdditiveBlending,depthWrite:false}));
+ tip.add(pulse);pulse.scale.setScalar(.61);
+ const flame=mesh(tip,new T.IcosahedronGeometry(.068),flat(0xffedbc),0,0,.076);
+ flame.scale.z=2.15;tip.visible=false;
+ const impact=group(scene);
+ for(let i=0;i<9;i++)part(impact,-Math.sin(tau*i/9)*.13,Math.cos(tau*i/9)*.13,0,.009,.095,.009,i%2?0xffce85:0xfff1cb,true,'Z',tau*i/9);
+ bake(impact);impact.visible=false;
+ let report;
+ if(audio){
+  report=audio.createBuffer(1,Math.ceil(audio.sampleRate*.39),audio.sampleRate);
+  const data=report.getChannelData(0);
+  let low=0;
+  for(let i=0;i<data.length;i++){
+   const t=i/audio.sampleRate,n=Math.random()*2-1;
+   low=low*.82+n*.18;
+   data[i]=.44*n*Math.exp(-110*t)+low*(.89*Math.exp(-22*t)+.24*Math.exp(-13*Math.abs(t-.102)))+.27*Math.sin(820*t-1400*t*t)*Math.exp(-36*t);
+  }
+ }
+ function pop(){
+  if(!report)return;
+  const sound=audio.createBufferSource();sound.buffer=report;sound.playbackRate.value=.96+.08*Math.random();
+  sound.connect(audio.destination);sound.start();sound.onended=()=>sound.disconnect();
+ }
  const pickups=[];
  for(const [x,z] of [[32,-31],[-32,32],[-30,-31],[31,32]]){
   const root=group(scene,x,0,z),g=group(root,0,.94,0);
@@ -712,11 +569,10 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
   rivals.push({root,g,pos:root.position,id:i,legs,arms,pivot,mark,head,down:0,cycle:0});
  }
  for(let i=0;i<16;i++){
-  const orb=mesh(scene,new T.IcosahedronGeometry(.18,1),flat(0xff9e42),0,0,0);
+  const orb=mesh(scene,new T.IcosahedronGeometry(.036,1),flat(0xffdeb1),0,0,0);
   const glow=new T.Sprite(new T.SpriteMaterial({map:shade,color:0xff943e,blending:T.AdditiveBlending,depthWrite:false}));
-  glow.scale.setScalar(1.45);orb.add(glow);orb.visible=false;shots.push({orb,v:new V()});
+  glow.scale.setScalar(.23);orb.add(glow);orb.visible=false;shots.push({orb,v:new V()});
  }
- const beam=mesh(scene,new T.CylinderGeometry(.026,.048,1,6),flat(0xffdf98),0,0,0);
  const smokeMap=paint(192,192,(ctx,w,h)=>{
   for(let j=0;j<360;j++){
    const a=rand()*tau,d=rand()**.57*66,x=96+Math.cos(a)*d,y=96+Math.sin(a)*d,r=6+rand()*25;
@@ -837,16 +693,18 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  @media(pointer:coarse),(max-width:720px){.midnight .keys{display:none}}
  @media(max-height:440px){.midnight .stick{width:100px;height:100px}.midnight .blast{width:65px;height:65px}.midnight .ride{bottom:calc(72px + var(--y))}.midnight .note{top:37%}}
  </style>
- <div class="topline"><button class="out">‹ Arcade</button><button class="shift">Night Shift</button></div>
+ <div class="topline"><button class="out">‹ Arcade</button></div>
  <div class="race"><b>MIDNIGHT RUN</b><div class="life"><i></i></div><span></span></div>
  <canvas width="200" height="200"></canvas><div class="cross"></div>
  <div class="stick"><i></i></div><button class="ride">Drive</button><button class="blast">Fire</button>
- <div class="keys">WASD · Move / drive　 Drag · Look　 E · Car　 Space · Fire / brake</div>
+ <div class="keys">WASD · Move / drive　 Drag · Look　 E · Car　 Click / Space · Fire　 Shift · Run</div>
  <div class="note"></div><div class="result" hidden><strong></strong><button class="again">Replay</button><button class="free">Free ride</button></div>`;
  hud.append(ui);
  const $=s=>ui.querySelector(s),radar=$('canvas').getContext('2d'),stick=$('.stick'),stickKnob=$('.stick i'),cross=$('.cross'),ride=$('.ride'),fire=$('.blast');
+ let stride=0,queued=false,raised=0;
+ const velocity=new T.Vector2(),palm=new V(),wrist=new T.Quaternion(),bend=new V(-.42,-1,.05);
  let car=null,yaw=0,pitch=-.11,drag=null,finger=null,trigger=null,axisX=0,axisY=0,clock=0,step=0,cool=0,health=100,count=0,wave=0,gap=0,notice=0,hit=0,flare=0,end=false,free=false,grace=0,idle=0;
- const keys=new Set(),focus=new V(),dest=new V(),target=new V(),axis=new V(0,1,0),mid=new V(),forward=new V();
+ const keys=new Set(),focus=new V(),dest=new V(),target=new V(),mid=new V(),forward=new V();
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
  function blocked(x,z,r){
   return Math.max(Math.abs(x),Math.abs(z))>38.4-r||blocks.some(b=>Math.abs(x-b.x)<b.r+r&&Math.abs(z-b.z)<b.r+r);
@@ -874,9 +732,9 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
   });
   say('WAVE 0'+wave+'   /   03',1.4);
  }
- function stop(){keys.clear();finger=drag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
+ function stop(){queued=false;velocity.set(0,0);keys.clear();finger=drag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
  function reset(){
-  stop();for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
+  stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
   cars.forEach((c,i)=>{const [x,z,a]=parking[i];c.dents=c.repair=0;c.g.visible=true;c.pos.set(x,0,z);c.g.rotation.y=a;c.speed=0;c.body.rotation.z=0});
   shots.forEach(s=>s.orb.visible=false);$('.result').hidden=true;waveStart();say('Clear the streets  /  3 waves',2.1);
  }
@@ -899,7 +757,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
    }
    if(car)say('No room to exit');
   }
-  trigger=null;keys.delete('Space');
+  trigger=null;queued=false;velocity.set(0,0);keys.delete('Space');
  }
  function cameraPose(){
   const p=car?.pos||pos,cs=Math.cos(yaw),sn=Math.sin(yaw),portrait=clamp((1-camera.aspect)*2,0,1),d=car?6.6+portrait*1.65:3.72+portrait*1.1,offset=car?0:.63-portrait*.18;
@@ -934,16 +792,44 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
     if(Math.abs(c.speed)>3)tone(77,33,.22);c.speed*=-.25;
    }else {c.pos.set(nx,0,nz);for(const w of c.wheels)w.rotation.x-=dt*c.speed/.39}
   }else{
-   const speed=dt*(keys.has('ShiftLeft')?7.6:5.45),dx=(x*Math.cos(yaw)-y*Math.sin(yaw))*speed,dz=(-y*Math.cos(yaw)-x*Math.sin(yaw))*speed;
+   const speed=(keys.has('ShiftLeft')?3.25:1.42)*(y<0?.76:1);
+   velocity.x=T.MathUtils.damp(velocity.x,x*speed,x?9:16,dt);
+   velocity.y=T.MathUtils.damp(velocity.y,y*speed,y?9:16,dt);
+   const dx=(velocity.x*Math.cos(yaw)-velocity.y*Math.sin(yaw))*dt;
+   const dz=(-velocity.y*Math.cos(yaw)-velocity.x*Math.sin(yaw))*dt;
    const px=pos.x,pz=pos.z;
    if(!occupied(px+dx,pz,.4))pos.x+=dx;
    if(!occupied(pos.x,pz+dz,.4))pos.z+=dz;
-   const travel=Math.hypot(pos.x-px,pos.z-pz);step+=travel*.38;
+   const travel=Math.hypot(pos.x-px,pos.z-pz);
+   stride=T.MathUtils.damp(stride,clamp(travel/Math.max(dt,.001)/.95,0,1),14,dt);
+   const run=clamp((velocity.length()-1.5)/1.75,0,1);
+   const cycle=1.12+.45*run;
+   step=(step+travel/cycle)%1;
    hero.rotation.y=yaw+pi;
-   if(travel>.001)actor.walk(step);else actor.reset();
-   actor.arm(-1,new V(-.251,.46,.255));actor.arm(1,new V(.14,.45,.198));
-   actor.group.position.y=travel>.001?.027*Math.abs(Math.sin(step*7)):.009*Math.sin(clock*3);
-   blaster.rotation.x=-pitch-.1;blaster.position.z=.48-Math.max(0,cool-.09)*.65;
+   actor.reset();
+   const sway=Math.sin(step*tau)*stride;
+   actor.bones.spine.rotation.y=sway*.058;
+   actor.bones.spine.rotation.x=.04*stride+.085*run;
+   actor.bones.root.position.x+=sway*.012;
+   actor.bones.root.position.y-=stride*(.015+.027*Math.cos(step*tau)**2);
+   const norm=Math.max(.01,velocity.length());
+   for(const side of [-1,1]){
+    const t=(step+(side>0?.5:0))%1;
+    const lift=t<.5?0:Math.sin((t-.5)*tau);
+    const reach=(t<.5?.25-t:.5*T.MathUtils.smoothstep(t,.5,1)-.25)*cycle*stride/actor.height;
+    actor.leg(side,new V(side*.10-velocity.x/norm*reach*.66,.045+(.052+.036*run)*lift*stride,.035+velocity.y/norm*reach));
+   }
+   actor.bones['shoulder1'].rotation.x=.15+.31*stride*Math.cos(tau*step);
+   actor.bones['elbow1'].rotation.x=-.24;
+   const kick=clamp((cool-.145)/.105,0,1);
+   raised=trigger!==null||queued||keys.has('Space')?1:T.MathUtils.damp(raised,cool>-.85?1:0,9,dt);
+   pistol.rotation.set(-pitch-.21*kick+.035*sway+.68*(1-raised),.085,.065*(1-raised),'YXZ');
+   palm.set(-.308+.007*sway,.393+.107*raised+.09*pitch+.019*kick,.205+.038*raised-.026*kick+.012*sway);
+   wrist.setFromEuler(new T.Euler(-1.12+.26*(1-raised)-.46*pitch,.085,-.12));
+   actor.arm(-1,palm,bend,wrist);
+   pistol.position.copy(palm).multiplyScalar(actor.height);
+   pistol.position.y-=.036;
+   pistol.position.z-=.027;
   }
  }
  function kill(e,source=car?.pos||pos){
@@ -1028,8 +914,8 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
   }
   if(parked&&aim&&near<distance(camera.position,aim.pos))aim=null;
   cross.hidden=!!car;cross.style.borderColor=aim?'#ff6359':parked?'#ffc774':'white';
-  if(!car&&!end&&(trigger!==null||keys.has('Space'))&&cool<=0){
-   cool=.18;tone(890,88,.125);const b=tip.getWorldPosition(new V());
+  if(!car&&!end&&(queued||trigger!==null||keys.has('Space'))&&cool<=.00001){
+   queued=false;cool=.25;flare=.052;pop();
    if(aim){
     target.copy(aim.pos);target.y=aim.g.position.y;aim.flash=.11;
     if(--aim.hp===0)kill(aim);
@@ -1040,10 +926,16 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
     target.copy(camera.position);
     for(let i=0;i<100&&!blocked(target.x,target.z,0)&&target.y>0;i++)target.addScaledVector(forward,.45);
    }
-   beam.position.lerpVectors(b,target,.5);beam.scale.y=b.distanceTo(target);
-   beam.quaternion.setFromUnitVectors(axis,target.sub(b).normalize());
+   impact.position.copy(target);impact.quaternion.copy(camera.quaternion);
+   impact.rotation.z+=Math.random()*pi;
+   if(aim)impact.position.y=-5;
+   else if(parked)impact.position.lerp(camera.position,Math.min(.72,2.14/near));
+   else impact.position.addScaledVector(forward,-.46);
   }
-  beam.visible=tip.visible=cool>.099&&!car;
+  tip.visible=flare>0&&!car;
+  light.intensity=tip.visible?2.9:0;
+  impact.visible=cool>.16&&!car;
+  impact.scale.setScalar(Math.max(0,(.26-cool)*3.8));
   for(const s of shots){
    if(!s.orb.visible)continue;
    const b=s.orb.position;b.addScaledVector(s.v,dt);
@@ -1074,6 +966,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  function key(e){
   if(e.altKey||e.metaKey||e.ctrlKey)return;
   if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();leave();return}
+  if(e.code==='Space'&&!car&&!e.repeat&&!end)queued=true;
   if(e.code==='KeyE'&&!e.repeat)interact();
   if(e.code==='Enter'&&end)reset();
   keys.add(e.code);e.stopImmediatePropagation();e.preventDefault();
@@ -1088,6 +981,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
  }
  ui.onpointerdown=e=>{
   if(e.target.closest('button,.stick')||end||drag)return;
+  if(!car&&e.pointerType==='mouse'&&e.button===0){queued=true;trigger=e.pointerId}
   ui.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY};
  };
  ui.onpointermove=look;
@@ -1099,7 +993,7 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
   stickKnob.style.transform='translate('+axisX*35+'px,'+-axisY*35+'px)';
  };
  fire.onpointerdown=e=>{
-  if(end||trigger!==null)return;trigger=e.pointerId;fire.setPointerCapture(trigger);
+  if(end||trigger!==null)return;queued=!car;trigger=e.pointerId;fire.setPointerCapture(trigger);
   if(!drag)drag={id:trigger,x:e.clientX,y:e.clientY};
  };
  ui.onpointerup=ui.onpointercancel=ui.onlostpointercapture=e=>{
@@ -1107,14 +1001,16 @@ function nightDistrict(viewer,hud,tone,leave,classic,audio){
   if(e.pointerId===trigger)trigger=null;
   if(e.pointerId===drag?.id)drag=null;
  };
- ride.onpointerdown=e=>{if(e.button===0){e.preventDefault();interact()}};ride.onkeydown=e=>{if(e.key==='Enter')interact()};$('.out').onclick=leave;$('.shift').onclick=classic;
+ ride.onpointerdown=e=>{if(e.button===0){e.preventDefault();interact()}};ride.onkeydown=e=>{if(e.key==='Enter')interact()};$('.out').onclick=leave;
  $('.again').onclick=reset;$('.free').onclick=()=>{free=true;end=false;$('.result').hidden=true;health=100;shots.forEach(s=>s.orb.visible=false)};
  reset();
- return {key,
+ return {key,stop,
   draw(dt){
    if(camera.aspect!==viewer.camera.aspect){camera.aspect=viewer.camera.aspect;camera.updateProjectionMatrix()}
    clock+=dt;idle+=dt;notice-=dt;
-   if(!end){move(dt);cameraPose();combat(dt)}effects(dt);
+   if(!end){move(dt);cameraPose();combat(dt)}
+   else {tip.visible=impact.visible=false;light.intensity=0}
+   effects(dt);
    if(engine){
     volume.gain.setTargetAtTime(car&&!end&&!document.hidden ? .045 : 0,audio.currentTime,.08);
     engine.frequency.setTargetAtTime(39+Math.abs(car?.speed||0)*4.6,audio.currentTime,.07);
