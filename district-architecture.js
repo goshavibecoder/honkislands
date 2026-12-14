@@ -3,11 +3,12 @@ import * as T from 'three';
 // Tileable CC0 surfaces from Poly Haven, with tangent-space normal maps.
 // https://polyhaven.com/a/ followed by the corresponding asset ID.
 const surfaces={
+ leather:['leather_white',.67,.55],fabric:['wool_boucle',.82,.96],concrete:['concrete_floor_02',3.4,.72],
  brick:['red_brick_03',1.25,.84,true], sandstone:['brown_brick_02',1.34,.84,true],
  stone:['concrete_wall_007',3.15,.79,true], parquet:['wood_floor',3.6,.44,true],
  oak:['wood_table_001',2.15,.42],tile:['floor_tiles_06',2.86,.33,true],marble:['marble_01',3.4,.29]
 };
-const url=(id,n)=>'./assets/'+id+(n?'-n204.webp':'-204.webp');
+const url=(id,n)=>'./assets/'+id+(['leather_white','wool_boucle','concrete_floor_02'].includes(id)?'-205.webp':n?'-n204.webp':'-204.webp');
 export function warmArchitecture(){
  for(const [id,,,normal] of Object.values(surfaces)){
   new Image().src=url(id);
@@ -28,7 +29,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   mat(key,{map:texture(id),normalMap:n?texture(id,true):null,normalScale:new T.Vector2(.68,.68),roughness});
  }
  mat('metal',{roughness:.32,metalness:.66,envMapIntensity:.82});
- mat('matte',{roughness:.87});mat('fabric',{roughness:.97});
+ mat('matte',{roughness:.87});mat('bottle',{metalness:.39,roughness:.13});
  mat('pane',{roughness:.105,metalness:.67,envMapIntensity:.87});
  mat('glass',{transparent:true,depthWrite:false,opacity:.19,roughness:.13,metalness:.46,envMapIntensity:1.15,side:T.DoubleSide});
  materials.glass.forceSinglePass=true;
@@ -65,12 +66,46 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   }
   for(let i=0;i<idx.length;i++)b.ix.push(base+idx[i]);
  }
+ // Separate room shaders keep the sources fixed to the fixtures even when viewed through the street glass.
+ const finishMats={};
+ function roomFinish(key){
+  if(key==='light')return materials.light;
+  if(finishMats[key])return finishMats[key];
+  const m=materials[key].clone();
+  m.envMapIntensity=.29;
+  m.onBeforeCompile=shader=>{
+   shader.vertexShader='varying vec3 roomCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nroomCoord=position;');
+   shader.fragmentShader='varying vec3 roomCoord;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    vec2 q=abs(abs(roomCoord.xz)-16.0);
+    vec2 diff=q-vec2(5.62,5.5);
+    float dist2=dot(diff,diff);
+    float centre2=dot(q,q);
+    float height=roomCoord.y;
+    bool club=roomCoord.x>0.0 && roomCoord.z>0.0;
+    bool gallery=roomCoord.x<0.0 && roomCoord.z>0.0;
+    vec3 warmth=club?vec3(1.0,.41,.23):gallery?vec3(1.,.9,.75):vec3(1.,.694,.385);
+    float lamp=exp(-.21*dist2)+.32*exp(-.126*centre2);
+    float window=smoothstep(6.5,10.,max(q.x,q.y))*(1.-smoothstep(2.7,4.1,height));
+    float wash=exp(-1.75*abs(q.y-9.19))*smoothstep(2.8,3.7,q.x);
+    float pool=lamp*(.43+.57*smoothstep(.15,1.45,height))+.6*wash;
+    vec3 fill=vec3(.45,.49,.56)*(club?.56:1.)+vec3(.49,.52,.58)*window;
+    outgoingLight=outgoingLight*fill+diffuseColor.rgb*warmth*pool*(gallery?1.18:1.45);
+    if(height<.2){
+      vec3 eye=normalize(cameraPosition-roomCoord);
+      vec2 shine=q-vec2(5.62,5.5)+2.45*eye.xz*sign(roomCoord.xz)*(sign(abs(roomCoord.xz)-16.))/-max(.45,eye.y);
+      outgoingLight+=warmth*(.078*exp(-.46*dot(shine,shine))+.022*lamp);
+    }
+    #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey=()=> 'fixture-lighting-v205';
+  finishMats[key]=m;return m;
+ }
  function finish(interior=false){
   for(const [key,b] of batches){
    const g=new T.BufferGeometry();
    for(const [attr,arr,n] of [['position',b.p,3],['normal',b.n,3],['color',b.col,3],['uv',b.uv,2]])g.setAttribute(attr,new T.Float32BufferAttribute(arr,n));
    g.setIndex(b.ix);g.computeBoundingSphere();
-   const obj=new T.Mesh(g,materials[key]);obj.castShadow=key!=='glass'&&key!=='light';obj.receiveShadow=true;
+   const obj=new T.Mesh(g,interior?roomFinish(key):materials[key]);obj.castShadow=key!=='glass'&&key!=='light';obj.receiveShadow=true;
    if(interior)obj.layers.set(1);
    obj.name='District / '+key;city.add(obj);
   }
@@ -112,10 +147,87 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  }
  const names=['G R A N D   H O T E L','C A F F È   S O L E','F O R M A    /    A R T','C L U B    2 4'];
  const accents=[0x34544c,0x90452c,0x395270,0x683643],facade=['stone','sandstone','marble','brick'];
+ function detailRoom(i,x,z){
+  const club=i===3,gallery=i===2,cafe=i===1;
+  // Coffers, tracks and wall returns frame the sight lines between entrances.
+  for(const s of [-1,1]){
+   for(const j of [-1,1]){
+    const a=s*5.62,b=j*5.5;
+    for(const side of [-1,1]){
+     piece(a+side*2.12,4.04,b,.105,.18,4.32,'metal',iron);
+     piece(a,4.04,b+side*2.11,4.27,.18,.092,'metal',iron);
+     if(!gallery)piece(a,3.98,b+side*1.99,4.17,.018,.04,'light',club?0xe68952:0xf5c793);
+    }
+    for(let n=-2;n<=2;n++){
+     if(cafe||club)piece(a+n*.76,4.044,b,.144,.184,4.04,'oak',0xaa8c6c);
+     else for(const r of [-1,1]){
+      piece(a+n*.83,3.85,b+2.08*r,.14,.3,.14,'metal',iron,pipe);
+      piece(a+n*.83,3.69,b+2.08*r,.109,.012,.109,'light',warm,pipe);
+     }
+    }
+    if(!gallery){
+     for(const t of [-1,1]){
+      piece(a+2.14*t,.253,b+j*.98,.44,.143,.44,'metal',bronze,pipe);
+      piece(a+2.14*t,1.055,b+j*.98,.044,1.57,.044,'metal',brass,pipe);
+      piece(a+2.14*t,1.87,b+j*.98,.55,.44,.55,'fabric',0xdcb68a,cone);
+      piece(a+2.14*t,1.65,b+j*.98,.48,.038,.48,'light',0xffdaa0,pipe);
+      solid(x+a+2.14*t,z+b+j*.98,.32,.32,2.08);
+     }
+    }
+    // Timber-clad wall bays and the recessed display shelving.
+    const u=s*5.57,v=j*9.46;
+    piece(u,2.09,v,4.96,3.85,.22,gallery?'concrete':club?'brick':'oak',gallery?0xd2cfca:0xbdab9b);
+    solid(x+u,z+v,4.99,.44,4.08);
+    for(const t of [-1,1]){
+     piece(u+2.45*t,2.1,v-j*.073,.1,3.87,.34,'metal',bronze);
+     for(let l=0;l<4;l++)piece(u+t*(2.05+.097*l),2.09,v-j*.15,.066,3.77,.12,'oak');
+    }
+    if(cafe||club){
+     for(let n=0;n<4;n++){
+      const y=1.06+n*.62;
+      piece(u,y,v-j*.24,4.09,.055,.4,'oak');
+      piece(u,y-.036,v-j*.41,4,.023,.023,'light',0xfbc487);
+      for(let m=-7;m<=7;m++){
+       const X0=u+m*.25,Y=y+.034,H=.19+.11*random(),G=[0x59422a,0x324735,0x814b2c,0x294335][Math.floor(random()*4)];
+       piece(X0,Y+H*.5,v-j*.23,.119,H,.119,'bottle',G,pipe);
+       piece(X0,Y+H+.033,v-j*.23,.061,.117,.061,'bottle',G,pipe);
+       piece(X0,Y+H+.095,v-j*.23,.065,.048,.065,'metal',brass,pipe);
+       piece(X0,Y+.094,v-j*.23,.121,.094,.121,'matte',m%3?0xdbc6a5:0x9a775c,pipe);
+      }
+     }
+    }else{
+     piece(u,2.16,v-j*.15,3.69,2.47,.15,'metal',brass);
+     piece(u,2.16,v-j*.243,3.59,2.36,.052,'matte',ivory);
+     piece(u,2.16,v-j*.287,3.26,2.04,.054,'concrete',gallery?0x929da5:0xc58a68);
+     for(let n=-5;n<=5;n++){
+      const t=1.08+.42*Math.sin(n*.73+s)+random()*.24;
+      piece(u+n*.256,2.16,v-j*.35,.112,t,.059,'metal',n%3===0?brass:ink,cube,.31*s);
+     }
+     piece(u,3.57,v-j*.38,2.26,.097,.23,'metal',bronze);
+     piece(u,3.515,v-j*.4,2.21,.02,.175,'light',warm);
+    }
+   }
+  }
+  if(cafe||club){
+   for(const dir of [-1,1]){
+    const a=dir*5.65,b=dir*8.58;
+    if(cafe){
+     piece(a-.8,1.668,b,.94,.503,.62,'metal',0x8c8881,round);
+     piece(a-.8,1.722,b-dir*.306,.85,.28,.021,'metal',iron);
+     for(const u of [-1,1]){
+      piece(a-.8+u*.246,1.718,b-dir*.387,.128,.089,.153,'metal',brass);
+      piece(a-.8+u*.246,1.49,b-dir*.291,.159,.14,.159,'matte',ivory,pipe);
+     }
+     for(let k=0;k<5;k++)piece(a-.8+(k-2)*.17,1.989,b,.136,.11,.136,'matte',ivory,pipe);
+    }
+    for(let l=0;l<3;l++)pendant(a-1.45+l*1.45,b,1.42,.433);
+   }
+  }
+ }
  function interior(i,x,z){
   origin(x,z);
-  const trim=accents[i];
-  piece(0,.142,0,19.77,.04,19.77,['marble','parquet','tile','parquet'][i],i===3?0x857074:0xe5dbd1);
+  const trim=[0x7a5138,0x6d4829,0x44494a,0x542737][i];
+  piece(0,.142,0,19.77,.04,19.77,['marble','parquet','concrete','tile'][i],i===3?0x655959:0xe5dbd1);
   piece(0,4.35,0,20,.42,20,'stone',i===3?0x443943:0xb39f88);
   for(const s of [-1,1]){
    piece(0,4.045,s*3.1,19.45,.2,.24,'oak');piece(3.1*s,4.045,0,.24,.2,19.45,'oak');
@@ -136,7 +248,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      for(const dir of [-1,1]){
       const v=b+dir*1.2;
       for(const t of [-1,1])for(const k of [-1,1])piece(a+t*.25,.425,v+k*.225,.055,.53,.055,'oak');
-      piece(a,.71,v,.7,.13,.66,'fabric',trim,round);
+      piece(a,.71,v,.7,.13,.66,'leather',trim,round);
       for(const t of [-1,1])piece(a+t*.26,1.01,v+dir*.29,.055,.72,.065,'oak');
       piece(a,1.26,v+dir*.29,.665,.27,.089,'oak',0xffffff,round);
       piece(a,1.119,b+dir*.49,.32,.027,.32,'matte',0xeadfca,pipe);
@@ -154,12 +266,12 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      const seat=b+j*.89;
      piece(a,.325,seat,3.59,.29,1.2,'oak',0x998273,round);
      for(let k=-1;k<=1;k++){
-      piece(a+k*1.09,.579,seat,1.087,.28,1.12,'fabric',trim,round);
-      piece(a+k*1.09,.965,seat+j*.48,1.08,.75,.31,'fabric',trim,round);
+      piece(a+k*1.09,.579,seat,1.087,.28,1.12,'leather',trim,round);
+      piece(a+k*1.09,.965,seat+j*.48,1.08,.75,.31,'leather',trim,round);
       piece(a+k*1.09,.695,seat-j*.5,1.04,.018,.015,'fabric',0xbda889);
      }
      for(const v of [-1,1]){
-      piece(a+v*1.736,.74,seat,.26,.73,1.24,'fabric',trim,round);
+      piece(a+v*1.736,.74,seat,.26,.73,1.24,'leather',trim,round);
       piece(a+v*1.24,.97,seat+j*.085,.62,.59,.27,'fabric',v===1?0xbe945e:0xbeb39f,round,v*.29);
      }
      solid(x+a,z+seat,3.72,1.24,1.34);
@@ -170,8 +282,14 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      piece(a+.5,.88,b-j*.84,.18,.27,.18,'metal',brass,cone);
      solid(x+a,z+b-j*.82,2.05,1.04,.77);
     }
-    contact(a,b,6.36,6.24,.82);
-    const bounce=pool(city,5.6,5.6,i===3?0xea7747:0xffb771,.2,.195);
+    contact(a,b,5.87,5.81,.95);
+    if(i===0||i===3){
+     contact(a,b+j*.89,5.3,2.61,.94);contact(a,b-j*.82,3.1,1.76,.88);
+    }else if(i===1){
+     contact(a,b,2.86,2.86,.96);
+     for(const t of [-1,1])contact(a,b+t*1.2,1.49,1.31,.87);
+    }else contact(a,b,3.63,3.63,.98);
+    const bounce=pool(city,5.6,5.6,i===3?0xea7747:0xffb771,.072,.195);
     bounce.position.set(x+a,.194,z+b);bounce.raycast=()=>{};bounce.layers.set(1);
     plant(a+s*2.95,b+j*2.97,1.12);solid(x+a+s*2.95,z+b+j*2.97,.67,.67,1.82);
    }
@@ -208,7 +326,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
     }
    }
   }
-  finish(true);
+  detailRoom(i,x,z);finish(true);
  }
  function street(i,x,z,side,levels){
   origin(x,z,pi*side/2);
@@ -368,9 +486,9 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;
  const resolution=renderer.capabilities.maxTextureSize>=4096&&devicePixelRatio<=1.5?4096:2048;
  sun.shadow.mapSize.set(resolution,resolution);
- Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:.2,far:134});
- sun.position.multiplyScalar(1.67);sun.shadow.camera.updateProjectionMatrix();
- sun.shadow.bias=-.00025;sun.shadow.normalBias=.039;
+ Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:.2,far:171});
+ sun.position.multiplyScalar(1.4);sun.shadow.camera.updateProjectionMatrix();
+ sun.shadow.bias=-.00012;sun.shadow.normalBias=.032;sun.shadow.radius=1.6;
  return ()=>{
   sm.enabled=previous;sun.shadow.dispose();
   for(const m of Object.values(materials))m.normalMap?.dispose();

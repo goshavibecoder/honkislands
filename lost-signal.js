@@ -1,6 +1,7 @@
+import {buildTraffic} from './district-motion.js?v=205';
 import {loadDriverArmWeights} from './original-honk-driver-weights.js?v=180';
 import {installDriverVolumeSkin} from './driver-volume-skin.js?v=180';
-import {buildDistrict,warmArchitecture} from './district-architecture.js?v=204';
+import {buildDistrict,warmArchitecture} from './district-architecture.js?v=205';
 import * as THREE from 'three';
 import {makeCabinet} from './lost-signal-scene.js?v=202';
 
@@ -159,9 +160,9 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.045,230);
  scene.fog=new T.FogExp2(0xb9947f,.014);
  scene.environment=viewer.environment;scene.environmentIntensity=.34;
- scene.add(new T.HemisphereLight(0xe6efff,0x918a82,1.5));
- const sun=new T.DirectionalLight(0xffcb98,2.65);sun.position.set(-35,30,-22);scene.add(sun);
- const rim=new T.DirectionalLight(0xffe1c1,1.35);rim.position.set(9,6,15);scene.add(rim);
+ scene.add(new T.HemisphereLight(0xe1eaff,0x988579,1.22));
+ const sun=new T.DirectionalLight(0xffd5a4,3.68);sun.position.set(-3.42,21.6,-60);scene.add(sun);
+ 
  let seed=738;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const group=(p,x=0,y=0,z=0)=>{const g=new T.Group();p.add(g);g.position.set(x,y,z);return g};
  function mesh(p,geo,m,x,y,z){const o=new T.Mesh(geo,m);p.add(o);o.position.set(x,y,z);return o}
@@ -212,7 +213,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   }
   void main(){
    vec3 u=normalize(d);float y=max(.0,u.y);
-   float r=length(u-normalize(vec3(-.057,.232,-1.)));
+   float r=length(u-normalize(vec3(-.057,.36,-1.)));
    vec3 c=mix(vec3(.93,.53,.31),vec3(.22,.33,.47),smoothstep(.0,.46,y));
    c=mix(c,vec3(.025,.072,.15),smoothstep(.32,1.,y));
    vec2 p=u.xz/(y+.065)*vec2(1.85,3.1);
@@ -282,8 +283,40 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    }`
  }),0,0,0);
  ground.rotation.x=-pi/2;
+ const asphaltShade=mesh(scene,new T.PlaneGeometry(80,80),new T.ShadowMaterial({color:0x0a1220,opacity:.42,depthWrite:false}),0,.004,0);
+ asphaltShade.rotation.x=-pi/2;asphaltShade.receiveShadow=true;asphaltShade.renderOrder=-2;asphaltShade.layers.set(1);
+ // Capture the street once for the bodywork, without the player's car in its own reflection.
+ let streetProbe=null,probeTried=false;
+ function paintReflections(r){
+  if(probeTried||!cars.every(c=>c.model))return;
+  let waiting=false;
+  city.traverse(o=>{if(o.material?.map&&!o.material.map.image)waiting=true});
+  if(waiting&&clock<3)return;
+  probeTried=true;
+  const cube=new T.WebGLCubeRenderTarget(128,{type:r.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType});
+  const eye=new T.CubeCamera(.1,185,cube);eye.position.set(0,1.28,17);
+  const keep=scene.children.filter(o=>o!==sky&&o!==city&&o!==ground&&!o.isLight&&o.visible);
+  const skyPos=sky.position.clone(),before=r.getRenderTarget(),roadShader=ground.material;
+  const filter=new T.PMREMGenerator(r),asphalt=new T.MeshBasicMaterial({color:0x38383b});
+  try{
+   keep.forEach(o=>o.visible=false);sky.position.copy(eye.position);ground.material=asphalt;
+   eye.update(r,scene);
+   streetProbe=filter.fromCubemap(cube.texture);
+   for(const c of cars)c.body.traverse(o=>{
+    if(!o.isMesh)return;
+    o.material.envMap=streetProbe.texture;
+    o.material.envMapIntensity=o.material.metalness>.4?1.96:.84;
+    o.material.needsUpdate=true;
+   });
+  }catch(err){console.warn('Street reflection unavailable',err)}
+  finally{
+   sky.position.copy(skyPos);keep.forEach(o=>o.visible=true);ground.material=roadShader;
+   filter.dispose();cube.dispose();asphalt.dispose();r.setRenderTarget(before);
+  }
+ }
  function renderDistrict(){
   const r=viewer.renderer,canvas=r.domElement;
+  paintReflections(r);
   // Use the actual display density inside the cabinet, independently of island scaling.
   const wCSS=canvas.clientWidth||innerWidth,hCSS=canvas.clientHeight||innerHeight;
   const ultra=viewer.ultra?.active,mobile=viewer.renderQuality.mobile;
@@ -301,6 +334,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   ground.visible=false;sky.position.copy(eye.position);
   try{r.setRenderTarget(mirror);r.render(scene,eye)}
   finally{r.setRenderTarget(prev);ground.visible=true;sky.position.copy(camera.position)}
+  sun.shadow.needsUpdate=true;
+  r.shadowMap.needsUpdate=true;
   r.render(scene,camera);
  }
  const shade=paint(64,64,c=>{const g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'white');g.addColorStop(.43,'#ffffff91');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,64,64)});
@@ -363,8 +398,13 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     bake(w);
    }
   }
-  bake(body);pool(g,3.5,6);pool(g,3,4,0x161119,.52,.025);pool(g,3,4,0xffddae,.39,.03).position.z=-3;
-  pool(g,2.25,1.9,pink,.67,.035).position.z=2.03;g.rotation.y=a;cars.push({g,wheels,body,pos:g.position,speed:0});
+  bake(body);pool(g,3.2,6.28,0x090622,.86,.023);
+  for(const s of [-1,1]){
+   pool(g,1.38,2.44,0xffdfb2,.14,.027).position.set(s*.72,.027,-2.86);
+   pool(g,.84,1.21,0xff3415,.21,.028).position.set(s*.68,.028,2.18);
+   for(const z of [-1.27,1.41])pool(g,.68,1.14,0x090622,.94,.025).position.set(s*.9,.025,z);
+  }
+  g.rotation.y=a;cars.push({g,wheels,body,pos:g.position,speed:0});
  }
  // Adapted from "Lamborghini Aventador with Interior", BlackCube, CC BY 4.0.
  // The packed mesh contains local positions, normals, and triangles per surface.
@@ -396,16 +436,19 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     const paint=id===7,glass=id===4,bright=id===17||id===19,trim=id===5||id===18||id===9;
     const m=new T.MeshStandardMaterial({
      color:paint?[0xe53816,0x2073ac,0xfdb318][k]:palette[id],
-     roughness:paint?.205:glass?.115:trim?.26:id===6?.83:.44,
-     metalness:paint?.52:glass?.57:trim?.78:.24,envMapIntensity:paint||glass?1.2:.62,
+     roughness:paint?.255:glass?.16:trim?.32:id===6?.83:.44,
+     metalness:paint?.52:glass?.57:trim?.78:.24,envMapIntensity:paint||glass?.78:.43,
      emissive:id===2?0xff1105:bright?0xd8f7ff:0,emissiveIntensity:id===2?1.6:1.3,
      side:T.DoubleSide
     });
     if(id===1){m.transparent=true;m.opacity=.25;m.depthWrite=false}
-    mesh(wheel?c.wheels[wheel-1]:c.body,geometry,m,0,0,0);
+    const panel=mesh(wheel?c.wheels[wheel-1]:c.body,geometry.clone(),m,0,0,0);
+    panel.receiveShadow=true;panel.castShadow=!m.transparent;
+    m.shadowSide=T.FrontSide;
    }
    c.model=true;
   }
+  parts.forEach(o=>o.geometry.dispose());
  }
  warmCar().then(fitAventador).catch(console.warn);
  const actor=createOriginalHonkActor(viewer.originalHonk,{variant:'street',height:1.82,name:'HONK • Midnight driver'});
@@ -434,7 +477,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   attrs.skinIndex.needsUpdate=attrs.skinWeight.needsUpdate=true;armGeometry.userData.streetSleeves=true;
  }
  installDriverVolumeSkin(actor.mesh);
- const hero=group(scene),pos=hero.position;hero.add(actor.group);actor.mesh.receiveShadow=true;pool(hero,1.75,1.25);
+ const hero=group(scene),pos=hero.position;hero.add(actor.group);actor.mesh.receiveShadow=actor.mesh.castShadow=true;pool(hero,1.75,1.25);
  // The stylized player's prop follows the animated palm.
  const pistol=group(hero);
  const ink=0x181a1c,steel=0x555961;
@@ -561,6 +604,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   const mark=group(root,0,2.1,0);
   for(const s of [-1,1])part(mark,s*.045,0,0,.12,.027,.016,0xff5349,true,'Z',s*.58);
   bake(mark);
+  pivot.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true});
   rivals.push({root,g,pos:root.position,id:i,legs,arms,pivot,mark,head,down:0,cycle:0});
  }
  for(let i=0;i<16;i++){
@@ -591,7 +635,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   pieces.push({o,fire,cloud,v:new V(),i});
  }
  function boom(c){
-  c.repair=14;c.g.visible=false;ageFX=0;blasts.position.copy(c.pos);
+  traffic.resetCar(c);c.repair=14;c.g.visible=false;ageFX=0;blasts.position.copy(c.pos);
   for(const p of pieces){
    const a=rand()*tau,s=(2+rand()*7)*(p.cloud?.56:1);
    p.v.set(Math.cos(a)*s,(p.cloud?1.4:2)+rand()*(p.cloud?5:9),Math.sin(a)*s);
@@ -610,6 +654,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   for(const e of rivals)if(e.hp&&distance(c.pos,e.pos)<5.7&&clear(c.pos,e.pos))kill(e,c.pos);
  }
  function effects(dt){
+  traffic.updateFX(dt,camera,clock);
   ageFX+=dt;blasts.visible=ageFX<5;
   for(const c of cars)if(c.repair>0){
    c.repair=Math.max(0,c.repair-dt);
@@ -643,6 +688,11 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   }
   for(const e of rivals)if(e.down>0){
    e.down=Math.max(0,e.down-dt);
+   if(e.flight){
+    traffic.tumble(e,dt);
+    if(!e.down){e.flight=null;e.root.visible=false}
+    continue;
+   }
    const t=3.2-e.down,fold=T.MathUtils.smoothstep(t,.025,.42),fall=T.MathUtils.smoothstep(t,.14,.77);
    const tilt=e.roll*fall,angle=-1.54*fall;
    const hip=.906*e.pivot.scale.x;
@@ -749,18 +799,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  function occupied(x,z,r,skip=null){
   return blocked(x,z,r)||cars.some(c=>c!==skip&&!c.repair&&touches(x,z,r,c));
  }
- function driveBlocked(x,z,a,skip){
-  const cs=Math.cos(a),sn=Math.sin(a),w=1.036,d=2.387;
-  if(Math.abs(x)+Math.abs(cs)*w+Math.abs(sn)*d>38.64||Math.abs(z)+Math.abs(sn)*w+Math.abs(cs)*d>38.64)return true;
-  function overlaps(bx,bz,width,depth,angle){
-   const dx=x-bx,dz=z-bz;
-   if(Math.abs(dx)>width+depth+3||Math.abs(dz)>width+depth+3)return false;
-   const cc=Math.abs(Math.cos(a-angle)),ss=Math.abs(Math.sin(a-angle)),c=Math.cos(angle),s=Math.sin(angle);
-   return Math.abs(dx*cs-dz*sn)<w+width*cc+depth*ss&&Math.abs(dx*sn+dz*cs)<d+depth*cc+width*ss&&
-    Math.abs(dx*c-dz*s)<width+w*cc+d*ss&&Math.abs(dx*s+dz*c)<depth+d*cc+w*ss;
-  }
-  return solids.some(b=>overlaps(b.x,b.z,b.w,b.d,0))||cars.some(c=>c!==skip&&!c.repair&&overlaps(c.pos.x,c.pos.z,w,d,c.g.rotation.y));
- }
+ const traffic=buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio});
+ const driveBlocked=traffic.blocked;
  function clear(a,b,r=.08){
   const n=Math.ceil(distance(a,b)/.38);
   for(let i=1;i<n;i++)if(blocked(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n,r))return false;
@@ -773,6 +813,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   rivals.forEach((e,i)=>{
    e.hp=i<1+wave*2?3:0;e.root.visible=!!e.hp;
    const [x,z]=slots[i];e.pos.set(x,0,z);if(distance(e.pos,car?.pos||pos)<7)e.pos.z+=z>0?-13:13;
+   e.flight=null;e.g.rotation.set(0,0,0);e.head.rotation.x=0;
+   for(const {arm,fore} of e.arms){arm.rotation.set(0,0,0);fore.rotation.set(0,0,0)}
    e.pivot.rotation.set(0,0,0);e.pivot.position.set(0,0,0);e.head.rotation.x=0;for(const l of e.legs)l.thigh.rotation.z=0;e.mark.visible=true;e.down=0;e.g.rotation.z=0;e.timer=1+i*.6;e.flash=0;
   });
   say('WAVE 0'+wave+'   /   03',1.4);
@@ -842,7 +884,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  }
  function stop(){cancelDance();queued=aiming=false;velocity.set(0,0);keys.clear();finger=drag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
  function reset(){
-  stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
+  traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
   cars.forEach((c,i)=>{const [x,z,a]=parking[i];c.dents=c.repair=0;c.g.visible=true;c.pos.set(x,0,z);c.g.rotation.y=a;c.speed=0;c.body.rotation.z=0});
   shots.forEach(s=>s.orb.visible=false);$('.result').hidden=true;waveStart();say('Clear the streets  /  3 waves',2.1);
  }
@@ -850,7 +892,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   end=true;stop();$('.result').hidden=false;$('.result strong').textContent=won?'DISTRICT CLEAR':'HONK DOWN';
   $('.free').hidden=!won;tone(won?240:123,won?820:36,.7)
  }
- function nearest(){return cars.find(c=>!c.repair&&distance(pos,c.pos)<3.55)}
+ function nearest(){return cars.find(c=>!c.repair&&c.velocity.length()<2&&distance(pos,c.pos)<3.55)}
  function interact(){
   cancelDance();
   if(end)return;
@@ -858,11 +900,12 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    car=nearest();if(!car)return;
    hero.visible=false;yaw=car.g.rotation.y;pitch=-.215;idle=0;tone(70,220,.33);
   }else{
+   if(car.velocity.length()>2.5){say('Brake to exit',.7);return}
    const a=car.g.rotation.y;
    for(const [u,v] of [[-1.68,0],[1.68,0],[0,3.06],[0,-3.06]]){
     const x=car.pos.x+u*Math.cos(a)+v*Math.sin(a),z=car.pos.z-u*Math.sin(a)+v*Math.cos(a);
     if(occupied(x,z,.4))continue;
-    pos.set(x,floorY(x,z),z);hero.visible=true;car.speed=0;car.body.rotation.z=0;car=null;pitch=-.11;tone(115,62,.12);break;
+    pos.set(x,floorY(x,z),z);hero.visible=true;car.velocity.set(0,0);car.speed=car.spin=0;car.body.rotation.z=0;car=null;pitch=-.11;tone(115,62,.12);break;
    }
    if(car)say('No room to exit');
   }
@@ -883,8 +926,12 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   focus.set(p.x,floorY(p.x,p.z)+(emote?.87:car?.84:zoom?1.54:room?1.41:1.65),p.z);
   dest.set(p.x+sn*d*Math.cos(tilt)+cs*offset,clamp(focus.y-Math.sin(tilt)*d+(car?.8:zoom?.14:.44),.46,room?3.92:12),p.z+cs*d*Math.cos(tilt)-sn*offset);
   camera.position.copy(focus);
+  // Keep the raised chase camera clear of projecting shop awnings.
+  const nearCanopy=q=>blocks.some(b=>Math.abs(q.x-b.x)<11.36&&Math.abs(q.z-b.z)<11.36);
+  const outsideCanopy=car&&!room&&!nearCanopy(focus);
   for(let j=1;j<=56;j++){
    mid.lerpVectors(focus,dest,j/56);
+   if(outsideCanopy&&nearCanopy(mid))break;
    if(blocked(mid.x,mid.z,car?.68:.15,mid.y-.08)||mid.y>3.21&&insideRoom(mid.x,mid.z)&&!room)break;
    camera.position.copy(mid);
   }
@@ -905,33 +952,14 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   const key=(k,a)=>Number(keys.has('Key'+k)||keys.has('Arrow'+a));
   let x=axisX+key('D','Right')-key('A','Left'),y=axisY+key('W','Up')-key('S','Down');
   if(emote){
+   traffic.step(dt,null,0,0,false);
    if(x||y||aiming||trigger!==null||queued||keys.has('Space'))cancelDance();
    else if(animateHonk(dt))return;
   }
   const length=Math.max(1,Math.hypot(x,y));x/=length;y/=length;
+  traffic.step(dt,car,x,y,trigger!==null||keys.has('Space'));
   if(car){
-   let c=car;
-   const brake=trigger!==null||keys.has('Space');
-   const top=c===cars[0]?19:c===cars[1]?16:23;
-   c.speed=T.MathUtils.damp(c.speed,brake?0:y*(y<0?8:top),brake?9:y?1.85:2.3,dt);
-   const steer=-x*clamp(c.speed/2,-1,1);
-   const chunks=Math.max(1,Math.ceil(Math.abs(c.speed)*dt/.102));
-   for(let j=0;j<chunks;j++){
-    const prev=c.g.rotation.y,travel=dt*c.speed/chunks;
-    let a=prev+steer*dt*1.87/chunks;
-    const advance=(a,t)=>[c.pos.x-Math.sin(a)*t,c.pos.z-Math.cos(a)*t];
-    let [nx,nz]=advance(a,travel);
-    if(driveBlocked(nx,nz,a,c)){
-     a=prev;[nx,nz]=advance(a,travel);
-     if(driveBlocked(nx,nz,a,c)){
-      if(Math.abs(c.speed)>3)tone(77,33,.22);
-      c.speed=0;break;
-     }
-    }
-    c.g.rotation.y=a;c.pos.set(nx,floorY(nx,nz),nz);
-    c.wheels.forEach((w,k)=>w.rotation.x-=travel/(k<2?.308:.332));
-   }
-   c.body.rotation.z=T.MathUtils.damp(c.body.rotation.z,steer*.024,8,dt);
+   const c=car;
    const a=c.g.rotation.y;
    if(idle>.55&&Math.abs(c.speed)>.4)yaw+=Math.atan2(Math.sin(a-yaw),Math.cos(a-yaw))*(1-Math.exp(-5.4*dt));
   }else{
@@ -980,7 +1008,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   e.hp=0;e.mark.visible=false;e.down=3.2;count++;tone(126,47,.22);
   e.dir=Math.atan2(source.x-e.pos.x,source.z-e.pos.z);
   e.roll=(e.id%2?1:-1)*(.09+.16*rand());
-  e.slide=new V(-Math.sin(e.dir),0,-Math.cos(e.dir)).multiplyScalar(car?6.2:2.2);
+  e.slide=new V(-Math.sin(e.dir),0,-Math.cos(e.dir)).multiplyScalar(2.2);
   if(blocked(e.pos.x+e.slide.x*.33,e.pos.z+e.slide.z*.33,.9))e.slide.setScalar(0);
   if(!rivals.some(o=>o.hp>0)){
    if(wave===3)finish(true);
@@ -1037,7 +1065,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    e.arms[1].fore.rotation.x=-.39;
    e.arms[1].arm.rotation.x=walking?-.48*Math.sin(e.cycle):-.12;
    e.flash-=dt;e.g.rotation.z=e.flash>0?.16:.025*Math.cos(e.cycle);
-   if(car&&touches(e.pos.x,e.pos.z,.23,car)&&Math.abs(car.speed)>4){kill(e);continue}
+   const vehicle=cars.find(c=>!c.repair&&c.velocity.length()>3.3&&touches(e.pos.x,e.pos.z,.245,c));
+   if(vehicle){kill(e,vehicle.pos);traffic.strike(e,vehicle,car);continue}
    mid.copy(e.pos);mid.y=e.g.position.y;
    if(grace<=0&&visible&&d<23&&(e.timer-=dt)<0){
     const s=shots.find(s=>!s.orb.visible);e.timer=3.55-wave*.41+rand();
@@ -1190,7 +1219,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    sync();renderDistrict();
   },
   dispose(){
-   disposed=true;releaseDistrict();smokeMap.dispose();mirror.dispose();road.dispose();rough.dispose();engine?.stop();volume?.disconnect();events.abort();ui.remove();stop();actor.dispose();actor.group.removeFromParent();actor.mesh.material.dispose();
+   disposed=true;streetProbe?.dispose();traffic.reset();releaseDistrict();smokeMap.dispose();mirror.dispose();road.dispose();rough.dispose();engine?.stop();volume?.disconnect();events.abort();ui.remove();stop();actor.dispose();actor.group.removeFromParent();actor.mesh.material.dispose();
    const resources=new Set();
    scene.traverse(o=>{if(o.geometry&&!o.isSprite)resources.add(o.geometry);if(o.material){resources.add(o.material);if(o.material.map)resources.add(o.material.map)}});
    resources.forEach(o=>o.dispose());scene.clear();
