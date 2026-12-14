@@ -1,3 +1,4 @@
+import {streetProps} from './district-props.js?v=206';
 import * as T from 'three';
 
 // Tileable CC0 surfaces from Poly Haven, with tangent-space normal maps.
@@ -9,14 +10,18 @@ const surfaces={
  oak:['wood_table_001',2.15,.42],tile:['floor_tiles_06',2.86,.33,true],marble:['marble_01',3.4,.29]
 };
 const url=(id,n)=>'./assets/'+id+(['leather_white','wool_boucle','concrete_floor_02'].includes(id)?'-205.webp':n?'-n204.webp':'-204.webp');
-export function warmArchitecture(){
- for(const [id,,,normal] of Object.values(surfaces)){
+export async function warmArchitecture(){
+ const rows=Object.values(surfaces);
+ for(let i=0;i<rows.length;i++){
+  if(i%2===0)await new Promise(resolve=>requestAnimationFrame(resolve));
+  const [id,,,normal]=rows[i];
   new Image().src=url(id);
   if(normal)new Image().src=url(id,true);
  }
 }
 
 export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
+ const props=streetProps(city);
  const pi=Math.PI,tau=2*pi,materials={},loader=new T.TextureLoader();
  let seed=28263;
  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -34,6 +39,11 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  mat('glass',{transparent:true,depthWrite:false,opacity:.19,roughness:.13,metalness:.46,envMapIntensity:1.15,side:T.DoubleSide});
  materials.glass.forceSinglePass=true;
  materials.light=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+ let leafReady=false;
+ const leafMap=loader.load('./assets/foliage-206.webp',()=>{leafReady=true});
+ leafMap.colorSpace=T.SRGBColorSpace;leafMap.anisotropy=4;
+ materials.leaf=new T.MeshStandardMaterial({map:leafMap,side:T.DoubleSide,alphaTest:.37,
+  vertexColors:true,roughness:.83,envMapIntensity:.44});
  const iron=0x383b3b,bronze=0xad804d,brass=0xd0a162,warm=0xffebc0,ivory=0xe3d4bb,ink=0x222426;
  const cube=new T.BoxGeometry(),round=new T.BoxGeometry(1,1,1,4,4,4);
  const q=round.attributes.position;
@@ -43,7 +53,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  }
  round.computeVertexNormals();
  const pipe=new T.CylinderGeometry(.5,.5,1,12),bulb=new T.SphereGeometry(.5,10,7),cone=new T.CylinderGeometry(.29,.5,1,12);
- const batches=new Map(),color=new T.Color(),signMaps=new Map();
+ let batches=new Map();const color=new T.Color(),signMaps=new Map();
  let X=0,Z=0,cs=1,sn=0,angle=0;
  function origin(x,z,a=0){X=x;Z=z;angle=a;cs=Math.cos(a);sn=Math.sin(a)}
  // Bake per surface in metre coordinates. This keeps texel size independent of wall area.
@@ -107,13 +117,13 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
    g.setIndex(b.ix);g.computeBoundingSphere();
    const obj=new T.Mesh(g,interior?roomFinish(key):materials[key]);obj.castShadow=key!=='glass'&&key!=='light';obj.receiveShadow=true;
    if(interior)obj.layers.set(1);
-   obj.name='District / '+key;city.add(obj);
+   obj.name='District / '+key;obj.matrixAutoUpdate=false;g.computeBoundingBox();city.add(obj);
   }
   batches.clear();
  }
  function contact(u,v,w,d,opacity=.72,y=.181){
   const o=pool(city,w,d,0x090622,opacity,y);o.position.set(X+cs*u+sn*v,y,Z-sn*u+cs*v);
-  o.rotation.order='YXZ';o.rotation.y=angle;o.raycast=()=>{};
+  o.rotation.order='YXZ';o.rotation.y=angle;o.raycast=()=>{};o.layers.set(1);
  }
  function text(label,u,y,z,w,h,col='#f7e6c0',bg='#1b2527',family='Georgia'){
   const key=label+bg;
@@ -139,9 +149,9 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   piece(a,.17+.29*s,b,.63*s,.58*s,.63*s,'stone',0x87837b,pipe);
   piece(a,.17+.59*s,b,.68*s,.065*s,.68*s,'metal',bronze,pipe);
   piece(a,.17+.63*s,b,.6*s,.02,.6*s,'matte',0x32251c,pipe);
-  for(let j=0;j<11;j++){
-   const k=j*2.4,r=.32*s*Math.sin(j),v=.6*s+.75*s*random();
-   piece(a+r*Math.cos(k),.17+.62*s+.43*v,b+r*Math.sin(k),.19*s,v,.11*s,'matte',[0x355734,0x557342,0x25492c][j%3],bulb,-r*1.38);
+  for(let k=0;k<20;k++){
+   const len=s*(.67+.55*random());
+   frond(a,.79,b,k*2.39,.44+.96*random(),len,len*.44,0xc5d7ab);
   }
   contact(a,b,1.8,1.65);
  }
@@ -224,6 +234,14 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
    }
   }
  }
+ // The furniture already on the site remains present until its replacement
+ // has finished decoding. Keep these batches if the device is offline.
+ const previews=new Map();
+ function preview(key,build){
+  const previous=batches;
+  if(!previews.has(key))previews.set(key,new Map());
+  batches=previews.get(key);build();batches=previous;
+ }
  function interior(i,x,z){
   origin(x,z);
   const trim=[0x7a5138,0x6d4829,0x44494a,0x542737][i];
@@ -247,10 +265,13 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      solid(x+a,z+b,1.56,1.56,1.1);
      for(const dir of [-1,1]){
       const v=b+dir*1.2;
+      preview('dining',()=>{
       for(const t of [-1,1])for(const k of [-1,1])piece(a+t*.25,.425,v+k*.225,.055,.53,.055,'oak');
       piece(a,.71,v,.7,.13,.66,'leather',trim,round);
       for(const t of [-1,1])piece(a+t*.26,1.01,v+dir*.29,.055,.72,.065,'oak');
       piece(a,1.26,v+dir*.29,.665,.27,.089,'oak',0xffffff,round);
+      });
+      props.place('dining',i,x+a,.172,z+v,dir===1?pi:0,1.38,1.19,1.19,0xfff6e9);
       piece(a,1.119,b+dir*.49,.32,.027,.32,'matte',0xeadfca,pipe);
       piece(a,1.184,b+dir*.49,.144,.13,.144,'matte',ivory,pipe);
       piece(a,1.25,b+dir*.49,.119,.007,.119,'matte',0x442918,pipe);
@@ -264,6 +285,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      solid(x+a,z+b,1.53,1.53,2.85);
     }else{
      const seat=b+j*.89;
+     preview(i===0?'lounge':'chester',()=>{
      piece(a,.325,seat,3.59,.29,1.2,'oak',0x998273,round);
      for(let k=-1;k<=1;k++){
       piece(a+k*1.09,.579,seat,1.087,.28,1.12,'leather',trim,round);
@@ -274,9 +296,15 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
       piece(a+v*1.736,.74,seat,.26,.73,1.24,'leather',trim,round);
       piece(a+v*1.24,.97,seat+j*.085,.62,.59,.27,'fabric',v===1?0xbe945e:0xbeb39f,round,v*.29);
      }
-     solid(x+a,z+seat,3.72,1.24,1.34);
+     });
+     preview('coffee',()=>{
      piece(a,.719,b-j*.82,2.05,.085,1.04,'marble',0xdcd2c4);
      for(const k of [-1,1])piece(a+k*.82,.435,b-j*.82,.071,.53,.84,'metal',bronze);
+     });
+     props.place(i===0?'lounge':'chester',i,x+a,.179,z+seat,j===1?pi:0,
+      i===0?1.28:1.86,i===0?1.035:1.54,i===0?1.29:1.48,i===0?0xfff8ef:0xffd3c4);
+     solid(x+a,z+seat,i===0?3.51:3.39,1.22,1.34);
+     props.place('coffee',i,x+a,.18,z+b-j*.82,pi*.5,1.635,1.465,1.685,0xfff6ec);
      piece(a-.37,.79,b-j*.8,.54,.065,.36,'matte',0x5f4d3f);
      piece(a-.29,.853,b-j*.75,.47,.051,.28,'matte',ivory);
      piece(a+.5,.88,b-j*.84,.18,.27,.18,'metal',brass,cone);
@@ -421,7 +449,55 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   }
   finish();
  }
- const spike=new T.ConeGeometry(.5,1,5),hedge=new T.SphereGeometry(.5,6,4);
+ // The avenues outside the fence have planted beds and a second row of lots.
+ // Leaf clusters curve around the branch axis and share a cutout leaf atlas.
+
+ function frond(x,y,z,heading,elevation,len,width,tint){
+  let b=batches.get('leaf');
+  if(!b){b={p:[],n:[],uv:[],col:[],ix:[]};batches.set('leaf',b)}
+  const base=b.p.length/3,ax=Math.cos(heading),az=Math.sin(heading);
+  const tilt=.7*(random()-.5),atlas=random()>.5;
+  color.setHex(tint);
+  for(let k=0;k<=3;k++)for(const side of [-1,1]){
+   const t=k/3,reach=t*len*Math.cos(elevation),across=side*.5*width;
+   const u=x+ax*reach-az*across,v=z+az*reach+ax*across;
+   const h=y+t*len*Math.sin(elevation)+across*tilt+Math.sin(t*pi)*len*.19;
+   b.p.push(X+cs*u+sn*v,h,Z-sn*u+cs*v);
+   const pitch=elevation+(.5-t)*.92;
+   b.n.push(-Math.sin(pitch)*(cs*ax+sn*az),Math.cos(pitch),-Math.sin(pitch)*(-sn*ax+cs*az));
+   const light=.56+t*.65;
+   b.col.push(color.r*light,color.g*light,color.b*light);
+   b.uv.push((atlas?.443:0)+(side+1)*.216,t);
+   if(k&&side===1){const n=base+2*k;b.ix.push(n-2,n-1,n,n,n-1,n+1)}
+  }
+ }
+ function limb(x,y,z,dx,dy,dz,size){
+  const len=Math.hypot(dx,dy,dz);
+  const twig=new T.CylinderGeometry(size*.56,size,len,7,1,true);
+  twig.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(dx,dy,dz).normalize()));
+  piece(x+dx*.5,y+dy*.5,z+dz*.5,1,1,1,'oak',0x67564a,twig);twig.dispose();
+ }
+ function tree(x,z,h){
+  const lean=(random()-.5)*.87;
+  limb(x,0,z,lean,.69*h,.12,h*.029);
+  for(let k=0;k<12;k++){
+   const a=k*2.399,t=k/12,r=h*(.114+.185*random())*(1-.45*t);
+   const x0=x+lean*(.57+.42*t),y0=h*(.39+.29*t);
+   const dx=r*Math.cos(a),dz=r*Math.sin(a),dy=h*(.15+.12*random());
+   limb(x0,y0,z+.09,dx,dy,dz,.069);
+   for(let m=0;m<6;m++){
+    const p=a+2.4*m,u=x0+dx,v=z+.09+dz,w=y0+dy;
+    const spread=h*(.06+random()*.084),lx=spread*Math.cos(p),lz=spread*Math.sin(p),ly=spread*(random()-.2);
+    limb(u,w,v,lx,ly,lz,.021);
+    for(let j=0;j<4;j++){
+     const size=.76+random()*.65;
+     frond(u+lx*.6,w+ly*.6,v+lz*.6,p+j*1.59,random()*1.7-.73,size,size*.56,
+      [0xc7d18c,0xffffff,0x9eb985,0xa6b28a][(j+k)%4]);
+    }
+   }
+  }
+ }
+ const spike=new T.ConeGeometry(.5,1,5);
  for(let k=0;k<4;k++){
   origin(0,0,k*pi/2);
   piece(0,-.22,59,156,.36,38,'stone');
@@ -449,24 +525,58 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   }
   // A raised planting strip runs behind the railing, beyond the collision edge.
   piece(0,.354,40.1,78,.72,1.24,'stone',0x8f876d);
-  for(let t=-38;t<=38;t+=1.23){
-   const h=.59+.69*random();
-   piece(t,.76+h*.38,40.12,1.77,h,1.16,'matte',random()<.5?0x384d2e:0x485233,hedge);
-   for(let j=0;j<4;j++){
-    piece(t+random()-.5,.99+h*.57,39.94,.59,.25+.43*random(),.6,'matte',[0x475831,0x506539,0x2d492b][j%3],hedge,.34*j);
+  piece(0,.725,40.1,78,.064,1.14,'matte',0x392f24);
+  for(let i=0;i<56;i++){
+   const a=(i-27.5)*1.386,h=.46+.6*random();
+   if(i%2===0)props.place('shrub',4+k*4+Math.floor(i/14),sn*40.17+cs*a,.665,cs*40.17-sn*a,
+    angle+tau*random(),1.16,h*.97,.91,i%3===0?0xe1dbad:0xf9f6ce);
+   for(let j=0;j<13;j++){
+    const len=.5+random()*.62;
+    frond(a+random()*1.32-.66,.72,40.12+(random()-.5)*.5,random()*tau,.28+random()*1.2,
+     len,len*.48,[0xc5b585,0xcedcad,0xe7e5ca,0x9dbe84][j%4]);
    }
   }
-  for(let j=-8;j<=8;j++){
-   const a=j*8.15,height=12+Math.floor(random()*8)*3,depth=52+random()*14;
-   piece(a,height*.5,depth,8.1,height,9,'stone',j%2?0x8b8680:0x636976);
-   for(let l=0;l<height/3;l++){
-    piece(a,l*3+1.58,depth-4.56,7.31,1.94,.14,'pane',0x374250);
-    if(random()>.5)piece(a+1.7*(random()-.5)*3,l*3+1.6,depth-4.65,1.18,1.64,.06,'light',0xd4aa7d);
-   }
-   for(let u=-3;u<=3;u+=1.5)piece(a+u,height*.5,depth-4.69,.18,height,.23,'stone',0x928b84);
-   piece(a,height+.11,depth,8.38,.24,9.33,'metal',0x5d5c5a);
-  }
+  for(let j=-3;j<=3;j++)tree(j*11.1+random()*2,42.8+random()*1.5,5.4+random()*3.16);
   finish();
+  for(let j=-4;j<=4;j++){
+   const a=j*11.91,kind=(k*7+j+9)%3;
+   const facade=kind===0?'brick':kind===1?'sandstone':'stone';
+   const tint=[0xab7860,0xc4b5a2,0x858d91][kind],edge=kind===0?0xcebd9e:kind===1?0xcacec9:0x697179;
+   const floors=4+Math.floor(random()*6),height=3.12*floors,front=49+random()*4.6+Math.max(0,Math.abs(j)-3)*6;
+   piece(a,height/2,front+5.25,11.75,height,10.1,facade,tint);
+   piece(a,height+.25,front+4.72,12,.54,10.57,'stone',edge);
+   piece(a,height+.64,front-.16,11.78,.41,.2,'stone',edge);
+   piece(a+1.8,height+1.37,front+3.7,4.02,2.26,4.2,'metal',iron);
+   for(let m=0;m<5;m++)piece(a+1.8,height+.84+m*.25,front+1.55,3.82,.08,.18,'metal',0xa59e92);
+   if(j%3===0){
+    piece(a-2.38,height+2.13,front+2.25,2.64,3.2,2.64,'oak',0x785343,pipe);
+    for(let t=0;t<4;t++)piece(a-2.38,height+.89+t*.84,front+2.25,2.69,.09,2.69,'metal',iron,pipe);
+    piece(a-2.38,height+3.87,front+2.25,2.93,.44,2.93,'metal',iron,cone);
+   }
+   for(let m=0;m<floors;m++){
+    const y=m*3.12;
+    if(kind!==0||m%3===0)piece(a,y+3.02,front+.04,11.87,.19,.44,'stone',edge);
+    for(let l=-1;l<=1;l++){
+     const u=a+l*3.78,lit=random()>.66,w=kind===2?3.48:2.51;
+     piece(u,y+1.62,front+.112,w+.24,2.33,.19,'metal',0x302f2c);
+     piece(u,y+1.63,front-.002,w,2.16,.055,'pane',lit?0x916b43:[0x303a41,0x35404a,0x48515b][(l+1+m)%3]);
+     if(lit){
+      const shade=.38+random()*.48;
+      piece(u,y+1.51,front-.048,w-.19,1.91,.021,'light',[0xb78a60,0x966e47,0x78654a,0xd7b483][Math.floor(random()*4)]);
+      piece(u,y+2.55-shade*.5,front-.076,w,shade,.044,'fabric',0x938675);
+     }
+     for(const s of [-1,1])piece(u+s*w*.23,y+1.62,front-.117,.07,2.22,.09,'metal',iron);
+     piece(u,y+2.18,front-.122,w,.087,.096,'metal',iron);
+     piece(u,y+.45,front-.09,w+.38,.14,.59,'stone',edge);
+     if(kind===1&&m>0&&l===0){
+      piece(u,y+.21,front-.58,3.27,.218,1.51,'stone',edge);
+      piece(u,y+1.28,front-1.29,3.25,.065,.077,'metal',iron);
+      for(let t=-7;t<=7;t++)piece(u+t*.22,y+.785,front-1.29,.035,.99,.04,'metal',iron);
+     }
+    }
+   }
+   if(j===-2||j===1||j===4)finish();
+  }
  }
  for(const x of [-27,27])for(const z of [-27,-5,5,27]){
   origin(x,z);solid(x,z,.185,.185,6);
@@ -480,7 +590,16 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   const halo=pool(city,6,5,0xffac66,.218);halo.position.set(x,.188,z);
  }
  finish();
- for(const g of [cube,round,pipe,bulb,cone,spike,hedge])g.dispose();
+ for(const g of [cube,round,pipe,bulb,cone,spike])g.dispose();
+ for(const [key,data] of previews){
+  const offset=city.children.length;
+  batches=data;finish(true);
+  props.preview(key,city.children.slice(offset));
+ }
+ previews.clear();
+ props.start();
+ city.updateMatrixWorld(true);
+ city.traverse(o=>{o.matrixAutoUpdate=false});
  const sm=renderer.shadowMap,previous=sm.enabled;
  sm.enabled=true;sun.castShadow=true;
  sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;
@@ -489,8 +608,13 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:.2,far:171});
  sun.position.multiplyScalar(1.4);sun.shadow.camera.updateProjectionMatrix();
  sun.shadow.bias=-.00012;sun.shadow.normalBias=.032;sun.shadow.radius=1.6;
- return ()=>{
+ const release=()=>{
+  props.dispose();
   sm.enabled=previous;sun.shadow.dispose();
-  for(const m of Object.values(materials))m.normalMap?.dispose();
+  for(const m of new Set([...Object.values(materials),...Object.values(finishMats)])){
+   m.map?.dispose();m.normalMap?.dispose();m.dispose();
+  }
  };
+ release.revision=()=>props.revision*2+Number(leafReady);
+ return release;
 }

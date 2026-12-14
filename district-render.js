@@ -1,0 +1,108 @@
+import * as T from 'three';
+
+// Keep the original shadow resolution and the original meshes. Copy both
+// depth and packed colour before drawing the movable objects each frame.
+export function districtPasses({scene,city,sun,renderer:r,revision}){
+ const gl=r.getContext(),frustum=new T.Frustum(),pv=new T.Matrix4();
+ const n=sun.shadow.mapSize.x,stop=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial());
+ stop.geometry.setAttribute('position',new T.Float32BufferAttribute([0,0,0],3));
+ stop.geometry.setDrawRange(0,0);stop.frustumCulled=false;stop.layers.set(1);
+ stop.name='Static shadow boundary';stop.castShadow=true;scene.add(stop);
+ let saved=null,framebuffer=null,shadowFbo=null,source=null,valid=false,version=-1,disabled=false;
+ const boxes=new Map(),casters=[],hidden=[];
+ function invalidate(){
+  for(const o of casters)o.castShadow=true;
+  casters.length=0;valid=false;
+ }
+ // A parked vehicle or a stationary, fully posed character can join the
+ // static pass. Any changed transform or new geometry invalidates that copy.
+ const states=new Map(),parked=new Set();
+ function stable(root){
+  const state=states.get(root)||{values:[],frames:0};
+  states.set(root,state);
+  let j=0,changed=false;
+  function compare(x){
+   if(state.values[j]!==x){state.values[j]=x;changed=true}
+   j++;
+  }
+  root.traverse(o=>{
+   compare(o.visible);compare(o.geometry?.id);
+   if(!o.isBone&&!o.isGroup&&!o.isSkinnedMesh)return;
+   compare(o.position.x);compare(o.position.y);compare(o.position.z);
+   compare(o.quaternion.x);compare(o.quaternion.y);compare(o.quaternion.z);compare(o.quaternion.w);
+   compare(o.scale.x);compare(o.scale.y);compare(o.scale.z);
+  });
+  state.frames=changed?0:state.frames+1;
+  return root.visible&&state.frames>=2;
+ }
+ function prepare(cars,hero){
+  if(disabled||!gl.blitFramebuffer||r.shadowMap.type===T.VSMShadowMap)return;
+  if(version!==revision()||source!==sun.shadow.map){
+   invalidate();version=revision();source=sun.shadow.map;
+  }
+  if(!source||version<11)return;
+  for(const root of [hero,...cars.map(c=>c.g)]){
+   const fixed=stable(root);
+   if(fixed!==parked.has(root)){
+    invalidate();
+    if(fixed)parked.add(root);else parked.delete(root);
+   }
+  }
+  if(!saved){
+   const previous=r.getRenderTarget();
+   saved=new T.WebGLRenderTarget(n,n,{minFilter:T.NearestFilter,magFilter:T.NearestFilter});
+   try{
+    r.setRenderTarget(saved);
+    framebuffer=gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    disabled=!framebuffer||gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE;
+   }finally{r.setRenderTarget(previous)}
+   if(disabled){saved.dispose();saved=null;return}
+  }
+  // Shadow traversal is in scene order. Keep the copy point after new arrivals.
+  if(!valid){
+   // All of these roots are already direct scene children with identity parents.
+   const list=scene.children;
+   for(const o of [city,...parked,stop])list.splice(list.indexOf(o),1);
+   list.unshift(city,...parked,stop);
+  }
+ }
+ stop.onBeforeShadow=()=>{
+  if(!saved||disabled||source!==sun.shadow.map||r.getRenderTarget()!==source)return;
+  if(!valid)shadowFbo=gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  if(!shadowFbo)return;
+  const bind=valid?gl.READ_FRAMEBUFFER:gl.DRAW_FRAMEBUFFER;
+  try{
+   gl.bindFramebuffer(bind,framebuffer);
+   gl.blitFramebuffer(0,0,n,n,0,0,n,n,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+  }finally{gl.bindFramebuffer(bind,shadowFbo)}
+  if(!valid){
+   for(const root of [city,...parked])root.traverse(o=>{
+    if(o.castShadow){casters.push(o);o.castShadow=false}
+   });
+   valid=true;
+  }
+ };
+ function cull(camera,mirror){
+  // Three's bounding spheres span both sides of a long, thin avenue.
+  // Use exact world bounds for the static batches, separately per view.
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  for(const o of city.children){
+   if(o===stop||!o.visible||!o.isMesh||(!mirror&&o.castShadow))continue;
+   if(!boxes.has(o)){
+    o.updateWorldMatrix(true,false);
+    boxes.set(o,new T.Box3().setFromObject(o));
+   }
+   if(!frustum.intersectsBox(boxes.get(o))){hidden.push(o);o.visible=false}
+  }
+ }
+ function restore(){for(const o of hidden)o.visible=true;hidden.length=0}
+ function restored(){invalidate();source=null;saved?.dispose();saved=null;framebuffer=null}
+ r.domElement.addEventListener('webglcontextrestored',restored);
+ function dispose(){
+  r.domElement.removeEventListener('webglcontextrestored',restored);
+  restore();invalidate();saved?.dispose();stop.removeFromParent();
+  stop.geometry.dispose();stop.material.dispose();
+ }
+ return {prepare,cull,restore,dispose,get valid(){return valid}};
+}
