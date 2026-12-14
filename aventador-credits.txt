@@ -1,0 +1,10 @@
+Lamborghini Aventador with Interior
+BlackCube · https://skfb.ly/ovA69
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Source copy and prior modifications
+https://github.com/supercar3d/supercar_3D_asssets/tree/main/basic/lamborghini/aventador
+
+Midnight Run adaptation for Honk Islands
+Mesh simplification, new materials, separate animated wheels and packed geometry.
