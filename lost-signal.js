@@ -1,6 +1,6 @@
-import {eveningSky,streetLights,frameBudget,skyline,spray} from './district-evening.js?v=213';
+import {eveningSky,streetLights,frameBudget,skyline,spray} from './district-evening.js?v=214';
 import {crewMotion} from './district-crew.js?v=211';
-import {mountHUD} from './district-hud.js?v=213';
+import {mountHUD,cameraSettings} from './district-hud.js?v=214';
 import {windowEffects} from './district-glass.js?v=212';
 import {districtPasses} from './district-render.js?v=211';
 import {prefetchProps} from './district-props.js?v=206';
@@ -410,6 +410,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   }
  }
  const displaySize=new T.Vector2();
+ let reflectedAt=-Infinity,reflectedRevision=-1;
  function renderDistrict(){
   const r=viewer.renderer,canvas=r.domElement;
   paintReflections(r);
@@ -419,17 +420,37 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   const wCSS=displaySize.x||innerWidth,hCSS=displaySize.y||innerHeight;
   const ultra=viewer.ultra?.active;
   const [density,budget,reflection]=quality.tier;
-  const ceiling=ultra?density:Math.min(density,2);
-  const ratio=Math.min(ceiling,Math.max(ultra?2:1.4,devicePixelRatio),Math.sqrt(budget/(wCSS*hCSS)),r.capabilities.maxTextureSize/Math.max(wCSS,hCSS));
+  // Spend the extra pixels on visible faces and silhouettes, independently
+  // of the wet-road reflection budget. Keep a cap on large tablet buffers.
+  const ceiling=prefs.sharp?3:ultra?density:Math.min(density,2);
+  const pixels=prefs.sharp?Math.max(budget,viewer.renderQuality.mobile?2850000:4800000):budget;
+  const ratio=Math.min(ceiling,Math.max(prefs.sharp?2:ultra?2:1.4,devicePixelRatio),Math.sqrt(pixels/(wCSS*hCSS)),r.capabilities.maxTextureSize/Math.max(wCSS,hCSS));
   if(Math.abs(r.getPixelRatio()-ratio)>.001)r.setPixelRatio(ratio);
   const factor=Math.min(.78,Math.sqrt((ultra?reflection:Math.min(540000,reflection))/(canvas.width*canvas.height)));
   const w=Math.max(1,Math.floor(canvas.width*factor)),h=Math.max(1,Math.floor(canvas.height*factor));
-  if(mirror.width!==w||mirror.height!==h)mirror.setSize(w,h);
+  const resized=mirror.width!==w||mirror.height!==h;
+  if(resized)mirror.setSize(w,h);
+  if(car)headPose.set(car.pos.x,car.pos.z,Math.sin(car.g.rotation.y),Math.cos(car.g.rotation.y));
+  headGlow.value=car?1:0;updateLights(camera);
+  passes.prepare(cars);
+  // Only reuse the blurred road pass while the view is effectively static.
+  // The main view and HUD always run at the input frame rate.
+  const age=clock-reflectedAt;
+  const reuse=quality.level>=2&&!resized&&!car&&age>0&&age<.067&&flare<=0&&
+   reflectedRevision===releaseDistrict.revision()&&
+   Math.abs(eye.position.x-camera.position.x)+Math.abs(eye.position.z-camera.position.z)+Math.abs(eye.position.y+camera.position.y)<.008&&
+   Math.abs(eye.rotation.x+camera.rotation.x)+Math.abs(eye.rotation.y-camera.rotation.y)<.0015&&
+   Math.abs(eye.projectionMatrix.elements[5]-camera.projectionMatrix.elements[5])<.002;
+  if(!reuse)drawMirror(r,w,h);
+  sun.shadow.needsUpdate=true;
+  r.shadowMap.needsUpdate=true;
+  passes.cull(camera,false);
+  try{r.render(scene,camera)}finally{passes.restore()}
+ }
+ function drawMirror(r,w,h){
   eye.position.copy(camera.position);eye.position.y*=-1;
   eye.rotation.set(-camera.rotation.x,camera.rotation.y,0,'YXZ');
   eye.projectionMatrix.copy(camera.projectionMatrix);eye.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-  if(car)headPose.set(car.pos.x,car.pos.z,Math.sin(car.g.rotation.y),Math.cos(car.g.rotation.y));
-  headGlow.value=car?1:0;updateLights(camera);
   const prev=r.getRenderTarget();
   // Only the part above the reflected horizon can reach road pixels.
   // Leave a wide guard band for roughness taps, roll and ripples.
@@ -437,15 +458,12 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   const skip=Math.floor(h*bottom);
   mirror.scissorTest=true;mirror.scissor.set(0,skip,w,h-skip);
   eye.layers.set(0);
-  passes.prepare(cars);passes.cull(eye,true);
+  passes.cull(eye,true);
   ground.visible=false;sky.position.copy(eye.position);
   if(reflected)actor.mesh.geometry=reflected;
   try{r.setRenderTarget(mirror);r.render(scene,eye)}
   finally{actor.mesh.geometry=armGeometry;passes.restore();r.setRenderTarget(prev);ground.visible=true;sky.position.copy(camera.position)}
-  sun.shadow.needsUpdate=true;
-  r.shadowMap.needsUpdate=true;
-  passes.cull(camera,false);
-  try{r.render(scene,camera)}finally{passes.restore()}
+  reflectedAt=clock;reflectedRevision=releaseDistrict.revision();
  }
  const shade=paint(64,64,c=>{const g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'white');g.addColorStop(.43,'#ffffff91');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,64,64)});
  function pool(parent,w,d,color=0x090622,opacity=.82,y=.019){
@@ -944,6 +962,10 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  }
  const ui=document.createElement('div');ui.className='midnight';
  const updateHUD=mountHUD(ui,blocks,rivals,pickups,cars);
+ const {prefs,dialog}=cameraSettings(ui,()=>{
+  const zoom=aiming;
+  stop();aiming=zoom;
+ });
  ui.hidden=true;hud.append(ui);
  const $=s=>ui.querySelector(s),stick=$('.stick'),stickKnob=$('.stick i'),cross=$('.cross'),ride=$('.ride'),fire=$('.blast');
  let stride=0,queued=false,raised=0,aiming=false,confirmHit=0;
@@ -1004,7 +1026,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  function reset(){
   idle=confirmHit=0;velocity.set(0,0);tip.visible=impact.visible=blasts.visible=false;
   light.intensity=lamp.intensity=0;camera.fov=65;camera.updateProjectionMatrix();
-  staticRange=-1;tyreSpray(0);glazing.reset();traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=0;flare=-1;health=100;end=free=false;
+  reflectedAt=-Infinity;staticRange=-1;tyreSpray(0);glazing.reset();traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=0;flare=-1;health=100;end=free=false;
   cars.forEach((c,i)=>{const [x,z,a]=parking[i];c.dents=c.repair=0;c.g.visible=true;c.pos.set(x,0,z);c.g.rotation.y=a;c.speed=0;c.body.rotation.z=0});
   shots.forEach(s=>s.orb.visible=false);$('.result').hidden=true;waveStart();say('Midnight Run',1.8);
  }
@@ -1283,7 +1305,13 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  const events=new AbortController();
  const listen=(o,k,f)=>o.addEventListener(k,f,{signal:events.signal});
  function key(e){
+  if(dialog.open){
+   e.stopImmediatePropagation();
+   if(e.code==='Escape'){e.preventDefault();dialog.close()}
+   return;
+  }
   if(e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.target===$('.tune')&&(e.code==='Enter'||e.code==='Space'))return;
   if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation();leave();return}
   if(e.code==='Space'&&!car&&!e.repeat&&!end)queued=true;
   if(e.code==='KeyQ'&&!car&&!end&&!e.repeat)aiming=!aiming;
@@ -1308,15 +1336,16 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   if(!(dx||dy))return;
   let gain=(aiming?1.82:3.92)/d.size;
   if(d.touch&&!car){
-   // Slow movement follows the screen projection. Fast swipes retain the
-   // original full turn speed. Apply immediately, without a trailing camera.
+   // Keep a fine adjustment zone for small gestures. Reach full speed
+   // sooner so a normal thumb swipe can turn the camera in portrait.
    const ms=clamp(elapsed,4,50);
    if(elapsed>80)d.speed=0;
-   d.speed+= (Math.hypot(dx,dy)/ms-d.speed)*(1-Math.exp(-ms/21));
-   const fast=T.MathUtils.smoothstep(d.speed,.16,1.05);
+   d.speed+= (Math.hypot(dx,dy)/ms-d.speed)*(1-Math.exp(-ms/15));
+   const fast=T.MathUtils.smoothstep(d.speed,.14,.88);
    const precision=2*Math.tan(camera.fov*pi/360)/d.height;
    gain=T.MathUtils.lerp(Math.min(gain,precision*(aiming?.95:1.22)),gain,fast);
   }
+  if(!car)gain*=(aiming?prefs.aim:prefs.look)*.01;
   yaw-=dx*gain;pitch=clamp(pitch-dy*gain*(d.touch&&!car?.9:.72),-.72,.36);idle=0;
  }
  function look(e){
@@ -1329,7 +1358,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  press($('.scope'),()=>{if(!car&&!end)aiming=!aiming});
  ui.oncontextmenu=e=>e.preventDefault();
  ui.onpointerdown=e=>{
-  if(e.target.closest('button,.stick')||end)return;
+  if(dialog.open||e.target.closest('button,.stick')||end)return;
   if(drag&&drag.id!==trigger)return;
   if(!car&&e.button===2)aiming=!aiming;
   if(!car&&e.pointerType==='mouse'&&e.button===0){queued=true;trigger=e.pointerId}
@@ -1413,11 +1442,17 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   },
   start(){quality.reset();clock=0;reset();ui.hidden=false},
   pause(){
+   if(dialog.open)dialog.close();
    stop();ui.hidden=true;
    if(volume){volume.gain.cancelScheduledValues(audio.currentTime);volume.gain.value=0}
   },
   draw(dt){
-   if(camera.aspect!==viewer.camera.aspect){camera.aspect=viewer.camera.aspect;camera.updateProjectionMatrix()}
+   const resized=camera.aspect!==viewer.camera.aspect;
+   if(resized){camera.aspect=viewer.camera.aspect;camera.updateProjectionMatrix()}
+   if(dialog.open){
+    if(resized){cameraPose(0);renderDistrict()}
+    return;
+   }
    if(!end&&!document.hidden)quality.sample(dt);
    clock+=dt;idle+=dt;notice-=dt;
    if(!end){move(dt);cameraPose(dt);combat(dt)}

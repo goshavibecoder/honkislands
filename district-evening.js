@@ -3,7 +3,7 @@ import * as T from 'three';
 // Long, separate thresholds keep a single slow frame or a menu transition
 // from reallocating the drawing buffer. The HUD remains at native resolution.
 export function frameBudget(mobile){
- const phone=[[2.5,2800000,850000],[2.05,1900000,560000],[1.65,1360000,360000],[1.35,960000,240000],[1.12,720000,168000]];
+ const phone=[[2.6,2800000,850000],[2.2,2000000,540000],[2,1650000,330000],[1.9,1400000,215000],[1.75,1190000,148000]];
  const desktop=[[3,7400000,1080000],[2,4800000,820000],[1.6,3200000,580000],[1.3,2350000,400000],[1,1700000,300000]];
  const tiers=mobile?phone:desktop;
  let level=mobile?1:0,frames=0,elapsed=0,fast=0,slow=0,delay=.7;

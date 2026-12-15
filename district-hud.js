@@ -4,7 +4,103 @@ const shoot=icon('<path d="M3 9V5h4m10 0h4v4m0 6v4h-4M7 19H3v-4"/><circle cx="12
 const brake=icon('<circle cx="12" cy="12" r="7"/><path d="M4 5a11 11 0 0 0 0 14M20 5a11 11 0 0 1 0 14M12 8v5m0 3h.01"/>','auto');
 const enter=icon('<path d="M3 17v-5l2-2 2-5h10l2 5 2 2v5H3Zm2-7h14M3 10H2m19 0h1M6 14h2m8 0h2M5 17v2m14-2v2"/>','foot');
 const exit=icon('<path d="M12 4H4v16h8m-2-8h12m-5-5 5 5-5 5"/>','auto');
+const tune=icon('<path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8"/><circle cx="8.5" cy="6" r="2.4"/><circle cx="15.5" cy="12" r="2.4"/><circle cx="10.5" cy="18" r="2.4"/>');
+const labels=({
+ ru:['Настройки','Обзор','В прицеле','Чёткость','Авто','Высокая','Сбросить','Готово'],
+ uk:['Налаштування','Огляд','У прицілі','Чіткість','Авто','Висока','Скинути','Готово']
+})[navigator.language.split('-')[0]]||['Settings','Look','Aim','Clarity','Auto','High','Reset','Done'];
+const panel=`<dialog class="options" aria-label="${labels[0]}">
+ <header><strong>${labels[0]}</strong><span>MIDNIGHT RUN</span></header>
+ ${['look','aim'].map((id,i)=>`<label>${labels[i+1]}<b></b><input type="range" name="${id}" min="50" max="250" step="5"></label>`).join('')}
+ <div class="detail">${labels[3]}<div role="group" aria-label="${labels[3]}"><button data-sharp="0">${labels[4]}</button><button data-sharp="1">${labels[5]}</button></div></div>
+ <footer><button class="defaults">${labels[6]}</button><button class="done">${labels[7]}</button></footer>
+</dialog>`;
+
+// Keep settings local to this cabinet. Sliders update immediately, storage
+// writes happen only at the end of a gesture, outside the render loop.
+export function cameraSettings(ui,pause){
+ const dialog=ui.querySelector('.options'),toggle=ui.querySelector('.tune');
+ const inputs=dialog.querySelectorAll('input'),modes=dialog.querySelectorAll('[data-sharp]');
+ const key='midnight-controls-v1',touch=matchMedia('(pointer:coarse)').matches;
+ const defaults={look:touch?135:100,aim:touch?165:100,sharp:false};
+ const prefs={...defaults};
+ try{
+  const saved=JSON.parse(localStorage.getItem(key));
+  for(const {name} of inputs){
+   const n=saved?.[name];
+   if(Number.isInteger(n)&&n>=50&&n<=250&&n%5===0)prefs[name]=n;
+  }
+  prefs.sharp=saved?.sharp===true;
+ }catch{}
+ function save(){try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}}
+ function refresh(){
+  for(const el of inputs){
+   const v=prefs[el.name];
+   el.value=v;el.previousElementSibling.textContent=v+'%';
+   el.style.setProperty('--fill',(v-50)/2+'%');
+   el.setAttribute('aria-valuetext',v+'%');
+  }
+  for(const b of modes)b.setAttribute('aria-pressed',String(Boolean(+b.dataset.sharp)===prefs.sharp));
+ }
+ for(const el of inputs){
+  el.oninput=()=>{prefs[el.name]=el.valueAsNumber;refresh()};
+  el.onchange=save;
+ }
+ for(const b of modes)b.onclick=()=>{prefs.sharp=!!+b.dataset.sharp;refresh();save()};
+ dialog.querySelector('.defaults').onclick=()=>{Object.assign(prefs,defaults);refresh();save()};
+ dialog.querySelector('.done').onclick=()=>dialog.close();
+ let backdrop=false;
+ dialog.onpointerdown=e=>{
+  e.stopPropagation();backdrop=false;
+  if(e.target!==dialog)return;
+  const r=dialog.getBoundingClientRect();
+  backdrop=e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom;
+ };
+ dialog.onclick=e=>{if(backdrop&&e.target===dialog)dialog.close()};
+ // A rapid tap just after a swipe can lose the synthetic click on mobile.
+ // Open on release and retain native activation for keyboard and VoiceOver.
+ function open(){if(!dialog.open){backdrop=false;pause();dialog.showModal()}}
+ toggle.onpointerdown=e=>{
+  if(e.button!==0)return;
+  e.preventDefault();toggle.setPointerCapture(e.pointerId);
+ };
+ toggle.onpointerup=e=>{
+  if(!toggle.hasPointerCapture(e.pointerId))return;
+  const r=toggle.getBoundingClientRect();
+  if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)open();
+ };
+ toggle.onclick=e=>{if(!e.detail)open()};
+ refresh();
+ return {prefs,dialog};
+}
 const css=`
+.midnight .tune{width:44px;height:44px}
+.midnight .tune svg{width:21px;height:21px}
+.midnight .options{position:fixed;inset:0;margin:auto;width:min(360px,92vw);max-height:94dvh;background:linear-gradient(150deg,#192532,#0c111a 78%);border:1px solid #ffffff30;border-radius:21px;padding:21px;color:white;box-shadow:0 14px 56px #0008;font:700 14px/1.25 system-ui,sans-serif;touch-action:pan-y;color-scheme:dark}
+.midnight .options::backdrop{background:#030913a6}
+.midnight .options header,.midnight .detail,.midnight .options footer{position:static;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.midnight .options header{border-bottom:1px solid #ffffff26;padding-bottom:15px;margin-bottom:16px;font-size:20px}
+.midnight .options header span{font-size:9px;letter-spacing:1.6px;color:var(--gold)}
+.midnight .options label{display:block;margin:10px 0 0}
+.midnight .options b{float:right;font-variant-numeric:tabular-nums;color:var(--gold)}
+.midnight .options input{display:block;appearance:none;-webkit-appearance:none;margin:0;width:100%;height:44px;touch-action:none;cursor:pointer;background:linear-gradient(to right,var(--gold) var(--fill),#394858 var(--fill)) center / 100% 5px no-repeat}
+.midnight .options input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:23px;height:23px;border:3px solid #fff;border-radius:50%;background:var(--gold);box-shadow:0 2px 7px #0006}
+.midnight .options input::-moz-range-thumb{width:17px;height:17px;border:3px solid #fff;border-radius:50%;background:var(--gold)}
+.midnight .options .detail{margin:8px 0 20px}
+.midnight .detail div{display:flex;border:1px solid #ffffff24;border-radius:13px;background:#050b1280;padding:2px}
+.signal-hud .midnight .options button{border-radius:11px;border:none;box-shadow:none;padding:0 12px;font-size:13px;min-height:44px;background:#ffffff10}
+.signal-hud .midnight .detail button{background:transparent;color:#c1cedb}
+.signal-hud .midnight .detail button[aria-pressed=true]{background:#ffcf6226;color:var(--gold);scale:1}
+.midnight .options footer button{flex:1}
+.signal-hud .midnight .options .done{color:#10151b;background:var(--gold)}
+@media(max-height:400px){
+ .midnight .options{padding:12px 18px}
+ .midnight .options header{padding:0 0 7px;margin:0 0 6px;font-size:17px}
+ .midnight .options label{margin-top:1px}
+ .midnight .options input{height:36px}
+ .midnight .options .detail{margin:2px 0 9px}
+}
+
 .signal-hud:has(.midnight:not([hidden])){background:none}
 .signal-hud:has(.midnight:not([hidden]))>:not(.midnight){display:none!important}
 .midnight{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;--gold:#ffcf62;--base:#0b1119ac;--t:max(14px,env(safe-area-inset-top));--l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--b:max(22px,env(safe-area-inset-bottom));--map:clamp(94px,21vmin,144px);--pad:clamp(110px,26vmin,146px);--main:clamp(78px,17vmin,96px);font:700 12px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:white;background:linear-gradient(#05091277,transparent 24%,transparent 73%,#05091260)}
@@ -100,8 +196,9 @@ const css=`
 `;
 export function mountHUD(ui,blocks,rivals,pickups,cars){
  ui.innerHTML=`<style>${css}</style>
- <div class="topline"><button class="out">${icon('<path d="m15 5-7 7 7 7"/>')}Arcade</button>
+ <div class="topline"><button class="out">${icon('<path d="m15 5-7 7 7 7"/>')}Arcade</button><button class="tune" aria-haspopup="dialog" aria-label="${labels[0]}">${tune}</button>
 </div>
+ ${panel}
  <div class="vitals"><div class="hp">${icon('<path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z"/>')}<div class="life"><i></i></div><b></b></div>
  <div class="mission"><b></b><span>${target}<em></em></span></div></div>
  <div class="radar"><canvas width="320" height="320"></canvas><div class="speed auto"><div><b></b><span><em></em><i>KM/H</i></span></div><div class="tach"><u></u></div></div></div>
