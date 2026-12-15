@@ -9,7 +9,7 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
  stop.geometry.setDrawRange(0,0);stop.frustumCulled=false;stop.layers.set(1);
  stop.name='Static shadow boundary';stop.castShadow=true;scene.add(stop);
  let saved=null,framebuffer=null,shadowFbo=null,source=null,valid=false,version=-1,disabled=false;
- const boxes=new Map(),casters=[],hidden=[];
+ const boxes=new WeakMap(),casters=[],hidden=[];
  function invalidate(){
   for(const o of casters)o.castShadow=true;
   casters.length=0;valid=false;
@@ -89,12 +89,36 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
   frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   for(const o of city.children){
    if(o===stop||!o.visible||!o.isMesh||(!mirror&&o.castShadow))continue;
-   if(!boxes.has(o)){
-    o.updateWorldMatrix(true,false);
-    boxes.set(o,new T.Box3().setFromObject(o));
-   }
-   if(!frustum.intersectsBox(boxes.get(o))){hidden.push(o);o.visible=false}
+   if(!frustum.intersectsBox(bounds(o))){hidden.push(o);o.visible=false}
   }
+ }
+ function bounds(o){
+  if(!boxes.has(o)){
+   o.updateWorldMatrix(true,false);
+   boxes.set(o,new T.Box3().setFromObject(o));
+  }
+  return boxes.get(o);
+ }
+ // Visit intersected batches from front to back. Stop when the next box
+ // starts farther away than the nearest already confirmed triangle.
+ const point=new T.Vector3();
+ function firstSurface(ray){
+  const list=[],origin=ray.ray.origin;
+  for(const o of city.children){
+   if(!o.isMesh||!o.visible||!o.layers.test(ray.layers))continue;
+   const box=bounds(o);
+   if(!ray.ray.intersectBox(box,point))continue;
+   const d=box.containsPoint(origin)?0:point.distanceTo(origin);
+   if(d<=ray.far)list.push({o,d});
+  }
+  list.sort((a,b)=>a.d-b.d);
+  let hit;
+  for(const {o,d} of list){
+   if(hit&&d>hit.distance)break;
+   const h=ray.intersectObject(o,false)[0];
+   if(h&&(!hit||h.distance<hit.distance))hit=h;
+  }
+  return hit;
  }
  function restore(){for(const o of hidden)o.visible=true;hidden.length=0}
  function restored(){invalidate();source=null;saved?.dispose();saved=null;framebuffer=null}
@@ -104,5 +128,5 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
   restore();invalidate();saved?.dispose();stop.removeFromParent();
   stop.geometry.dispose();stop.material.dispose();
  }
- return {prepare,cull,restore,dispose,get valid(){return valid}};
+ return {prepare,cull,restore,dispose,firstSurface,get valid(){return valid}};
 }

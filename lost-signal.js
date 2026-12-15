@@ -1,9 +1,10 @@
-import {districtPasses} from './district-render.js?v=206';
+import {windowEffects} from './district-glass.js?v=207';
+import {districtPasses} from './district-render.js?v=207';
 import {prefetchProps} from './district-props.js?v=206';
 import {buildTraffic} from './district-motion.js?v=206';
 import {loadDriverArmWeights} from './original-honk-driver-weights.js?v=180';
 import {installDriverVolumeSkin} from './driver-volume-skin.js?v=180';
-import {buildDistrict,warmArchitecture} from './district-architecture.js?v=206';
+import {buildDistrict,warmArchitecture,releaseArchitectureImages} from './district-architecture.js?v=207';
 import * as THREE from 'three';
 import {makeCabinet} from './lost-signal-scene.js?v=202';
 
@@ -18,11 +19,11 @@ function disposeMeshes(root){
  root.removeFromParent();
 }
 
-let carAsset;
+let carAsset,readyCar;
 function warmCar(){
  return carAsset??=fetch('./assets/aventador-v203.bin').then(r=>{
   if(!r.ok)throw Error('Car mesh unavailable');return r.arrayBuffer();
- }).catch(e=>{console.warn(e);carAsset=null;return null});
+ }).then(data=>readyCar=data).catch(e=>{console.warn(e);carAsset=null;return null});
 }
 export function mountLostSignal(viewer){
  const {cabinet,screen,portal,cracks,bounds}=makeCabinet(viewer.root);
@@ -95,7 +96,7 @@ export function mountLostSignal(viewer){
  }
  function cancel(){
   if(!phase)return;
-  district?.dispose();district=null;
+  district?.dispose();district=null;releaseArchitectureImages();
   setPhase('');
   player.copy(saved.position);camera.quaternion.copy(saved.rotation);
   camera.fov=saved.fov;camera.updateProjectionMatrix();
@@ -267,6 +268,16 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     float wet=texture2D(grain,q*.00076).r*.7+texture2D(grain,q*.0027).b*.3;
     float puddle=smoothstep(.41,.68,wet+sand.x*.1);
     vec2 ripples=(sand.xy+.34*(texture2D(grain,q*.013).xy-.5))*mix(.02,.004,puddle);
+    // Small concentric rings where runoff strikes wet pavement.
+    if(puddle>.35){
+     vec2 cell=q*1.75;
+     vec3 phase=texture2D(grain,(floor(cell)+.5)/512.).rgb;
+     float age=fract(time*.81+phase.r*7.);
+     vec2 offset=fract(cell)-.2-.6*phase.gb;
+     float dist=length(offset);
+     float wave=dist-age*.37;
+     ripples+=offset*.023*sin(wave*109.)*exp(-98.*wave*wave)*(1.-age)*puddle*step(.57,phase.g);
+    }
     uv+=ripples;
     vec3 refl=texture2D(reflection,uv).rgb*.4;
     for(int i=1;i<=3;i++){
@@ -361,10 +372,12 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  const releaseDistrict=buildDistrict({city,renderer:viewer.renderer,sun,solid,blocks,paint,pool});
  const passes=districtPasses({scene,city,sun,renderer:viewer.renderer,revision:releaseDistrict.revision});
  sky.renderOrder=9;ground.renderOrder=5;
+ const glazing=windowEffects(scene,audio,floorY);
  const cars=[];
  const parking=[[2.6,23,0,0xb21c14],[-31,4,pi,0x254555],[18,-32,pi/2,0xffaf26]];
  for(const [x,z,a,col] of parking){
   const g=group(scene,x,0,z),body=group(g),wheels=[];
+  if(!readyCar){
   const b=(x,y,z,w,h,d,c,lit=false,axis='',angle=0)=>{
    const r=Math.min(.14,w*.28,h*.38,d*.28);
    if(r<.018)return part(body,x,y,z,w,h,d,c,lit,axis,angle);
@@ -408,10 +421,12 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     bake(w);
    }
   }
-  bake(body);pool(g,3.2,6.28,0x090622,.86,.023);
+  bake(body);
+  }
+  pool(g,3.2,6.28,0x090622,.86,.023);
   for(const s of [-1,1]){
    pool(g,1.38,2.44,0xffdfb2,.14,.027).position.set(s*.72,.027,-2.86);
-   pool(g,.84,1.21,0xff3415,.21,.028).position.set(s*.68,.028,2.18);
+   const tail=pool(g,.84,1.21,0xff3415,.21,.028);tail.userData.tail=true;tail.position.set(s*.68,.028,2.18);
    for(const z of [-1.27,1.41])pool(g,.68,1.14,0x090622,.94,.025).position.set(s*.9,.025,z);
   }
   g.rotation.y=a;cars.push({g,wheels,body,pos:g.position,speed:0});
@@ -475,11 +490,12 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     panel.receiveShadow=true;panel.castShadow=!m.transparent;
     m.shadowSide=T.FrontSide;
    }
+   c.lamps=c.body.children.filter(o=>o.material.emissive.getHex()===0xff1105);
    c.model=true;
   }
 
  }
- warmCar().then(fitAventador).catch(console.warn);
+ if(readyCar)fitAventador(readyCar);else warmCar().then(fitAventador).catch(console.warn);
  const actor=createOriginalHonkActor(viewer.originalHonk,{variant:'street',height:1.82,name:'HONK • Midnight driver'});
  // Reuse Honk's surface weights for the lifted sleeves, on a separate rig.
  const armGeometry=actor.mesh.geometry,attrs=armGeometry.attributes;
@@ -683,7 +699,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   for(const e of rivals)if(e.hp&&distance(c.pos,e.pos)<5.7&&clear(c.pos,e.pos))kill(e,c.pos);
  }
  function effects(dt){
-  traffic.updateFX(dt,camera,clock);
+  traffic.updateFX(dt,camera,clock);glazing.update(dt,camera);
+  ground.material.uniforms.time.value=clock;
   ageFX+=dt;blasts.visible=ageFX<5;
   for(const c of cars)if(c.repair>0){
    c.repair=Math.max(0,c.repair-dt);
@@ -913,7 +930,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  }
  function stop(){traffic.mute();cancelDance();queued=aiming=false;velocity.set(0,0);keys.clear();finger=drag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
  function reset(){
-  traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
+  glazing.reset();traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
   cars.forEach((c,i)=>{const [x,z,a]=parking[i];c.dents=c.repair=0;c.g.visible=true;c.pos.set(x,0,z);c.g.rotation.y=a;c.speed=0;c.body.rotation.z=0});
   shots.forEach(s=>s.orb.visible=false);$('.result').hidden=true;waveStart();say('Clear the streets  /  3 waves',2.1);
  }
@@ -986,6 +1003,11 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   }
   const length=Math.max(1,Math.hypot(x,y));x/=length;y/=length;
   traffic.step(dt,car,x,y,trigger!==null||keys.has('Space'));
+  for(const c of cars)if(c.lamps){
+   const braking=c===car&&(trigger!==null||keys.has('Space')||c.speed*y<-.17);
+   for(const lamp of c.lamps)lamp.material.emissiveIntensity=braking?5.4:1.6;
+   for(const o of c.g.children)if(o.userData.tail)o.material.opacity=braking?.61:.21;
+  }
   if(car){
    const c=car;
    const a=c.g.rotation.y;
@@ -1108,13 +1130,14 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    // Pick the first visible triangle under the center pixel. No proximity scoring.
    const ray=new T.Raycaster(camera.position,forward,.035,85);
    ray.layers.enable(1);
-   let hitObject=null;
+   let hitObject=null,surface=null;
    function test(object,owner){
     object.updateWorldMatrix(true,true);
     const h=ray.intersectObject(object,true)[0];
-    if(h&&h.distance<ray.far){hitObject=owner;ray.far=h.distance}
+    if(h&&h.distance<ray.far){surface=h;hitObject=owner;ray.far=h.distance}
    }
-   test(city,null);test(ground,null);
+   surface=passes.firstSurface(ray);if(surface)ray.far=surface.distance;
+   test(ground,null);
    for(const c of cars)if(!c.repair){
     test(c.body,c);for(const wheel of c.wheels)test(wheel,c);
    }
@@ -1125,13 +1148,14 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     const origin=tip.getWorldPosition(new V()),dir=target.clone().sub(origin);
     const obstruction=new T.Raycaster(origin,dir.clone().normalize(),.01,Math.max(.02,dir.length()-.025));
     obstruction.layers.enable(1);
-    const wall=obstruction.intersectObject(city,true)[0];
-    if(wall){hitObject=null;target.copy(wall.point)}
+    const wall=passes.firstSurface(obstruction);
+    if(wall){surface=wall;hitObject=null;target.copy(wall.point)}
     for(const c of cars)if(!c.repair&&c!==hitObject){
      const h=obstruction.intersectObject(c.body,true)[0];
      if(h&&h.distance<origin.distanceTo(target)){hitObject=c;target.copy(h.point)}
     }
    }
+   if(!hitObject)glazing.smash(surface,forward);
    if(hitObject?.pivot){
     hitObject.flash=.11;confirmHit=.145;
     if(--hitObject.hp===0)kill(hitObject);

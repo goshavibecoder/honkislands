@@ -10,23 +10,39 @@ const surfaces={
  oak:['wood_table_001',2.15,.42],tile:['floor_tiles_06',2.86,.33,true],marble:['marble_01',3.4,.29]
 };
 const url=(id,n)=>'./assets/'+id+(['leather_white','wool_boucle','concrete_floor_02'].includes(id)?'-205.webp':n?'-n204.webp':'-204.webp');
+// Share in-flight image decodes with the game. Drop this staging cache on exit.
+let staged;
+export function releaseArchitectureImages(){staged=null}
+function prepareImage(path){
+ const batch=staged;
+ if(batch.has(path))return batch.get(path);
+ const image=new Image();
+ image.addEventListener('error',()=>{if(batch.get(path)===image)batch.delete(path)},{once:true});
+ image.src=path;batch.set(path,image);return image;
+}
 export async function warmArchitecture(){
+ const batch=staged=new Map();
  const rows=Object.values(surfaces);
  for(let i=0;i<rows.length;i++){
   if(i%2===0)await new Promise(resolve=>requestAnimationFrame(resolve));
   const [id,,,normal]=rows[i];
-  new Image().src=url(id);
-  if(normal)new Image().src=url(id,true);
+  if(staged!==batch)return;
+  prepareImage(url(id));
+  if(normal)prepareImage(url(id,true));
  }
 }
 
 export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
+ staged??=new Map();
  const props=streetProps(city);
  const pi=Math.PI,tau=2*pi,materials={},loader=new T.TextureLoader();
  let seed=28263;
  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
  function texture(id,normal=false){
-  const t=loader.load(url(id,normal));t.colorSpace=normal?T.NoColorSpace:T.SRGBColorSpace;
+  const t=new T.Texture(),image=prepareImage(url(id,normal));
+  function ready(){t.image=image;t.needsUpdate=true}
+  if(image.naturalWidth)ready();else image.addEventListener('load',ready,{once:true});
+  t.colorSpace=normal?T.NoColorSpace:T.SRGBColorSpace;
   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t;
  }
  function mat(key,opt){materials[key]=new T.MeshStandardMaterial({vertexColors:true,...opt})}
@@ -110,11 +126,23 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   m.customProgramCacheKey=()=> 'fixture-lighting-v205';
   finishMats[key]=m;return m;
  }
+ // One indexed batch per building. Two triangles per framed pane.
+ function pane(u,y,v,w,h,tint){
+  if(!batches.has('glass'))batches.set('glass',{p:[],n:[],uv:[],col:[],ix:[],panes:[]});
+  const b=batches.get('glass'),x=X+cs*u+sn*v,z=Z-sn*u+cs*v,base=b.p.length/3;
+  b.panes.push({x,y,z,cs,sn,w,h});color.setHex(tint);
+  for(const [i,j] of [[0,0],[1,0],[1,1],[0,1]]){
+   const delta=(i-.5)*w;
+   b.p.push(x+cs*delta,y+(j-.5)*h,z-sn*delta);b.n.push(sn,0,cs);
+   b.uv.push(i,j);b.col.push(color.r,color.g,color.b);
+  }
+  b.ix.push(base,base+1,base+2,base,base+2,base+3);
+ }
  function finish(interior=false){
   for(const [key,b] of batches){
    const g=new T.BufferGeometry();
    for(const [attr,arr,n] of [['position',b.p,3],['normal',b.n,3],['color',b.col,3],['uv',b.uv,2]])g.setAttribute(attr,new T.Float32BufferAttribute(arr,n));
-   g.setIndex(b.ix);g.computeBoundingSphere();
+   g.setIndex(b.ix);g.computeBoundingSphere();if(b.panes)g.userData.panes=b.panes;
    const obj=new T.Mesh(g,interior?roomFinish(key):materials[key]);obj.castShadow=key!=='glass'&&key!=='light';obj.receiveShadow=true;
    if(interior)obj.layers.set(1);
    obj.name='District / '+key;obj.matrixAutoUpdate=false;g.computeBoundingBox();city.add(obj);
@@ -365,7 +393,11 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
    solid(x+cs*a+sn*9.86,z-sn*a+cs*9.86,side%2?.29:8.4,side%2?8.4:.29);
    piece(a,.433,9.84,8.4,.56,.32,'stone',0x99928a);
    piece(a,.731,9.85,8.4,.1,.47,'marble',trim);
-   piece(a,2.048,9.85,8.3,2.54,.037,'glass',0x899ba8);
+   for(let j=0;j<5;j++){
+    const u=s*(1.61+(j+.5)*1.655);
+    pane(u,1.795,9.85,1.59,1.926,0x899ba8);
+    pane(u,3.035,9.85,1.59,.464,0x899ba8);
+   }
    for(let j=0;j<=5;j++){
     const u=s*(1.61+j*1.655);
     piece(u,1.99,9.87,.084,2.7,.19,'metal',frame);
@@ -413,7 +445,11 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      piece(a+(w-wide)*.49,base+1.7,9.62,wide,1.94,.035,'fabric',0x927350);
      piece(a,base+2.46,9.621,w,.43*random()+.12,.06,'fabric',0xb89e7d);
     }
-    piece(a,base+1.72,9.708,w,1.95,.024,'glass',0x8697af);
+    for(const dir of [-1,1]){
+     const u=a+dir*(w*.25-.03);
+     pane(u,base+1.472,9.708,w*.5-.111,1.389,0x8697af);
+     pane(u,base+2.427,9.708,w*.5-.111,.424,0x8697af);
+    }
     for(const y of [.754,2.19,2.664])piece(a,base+y,9.8,w,.073,.19,'metal',frame);
     piece(a,base+1.707,9.8,.06,1.94,.22,'metal',frame);
     piece(a,base+.669,9.91,w+.38,.145,.52,'stone',trim);
