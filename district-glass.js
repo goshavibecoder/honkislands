@@ -12,9 +12,16 @@ function fracture(w,h,x,y){
  for(let i=0;i<34;i++)points.push([rand()*w,rand()*h]);
  return points.map(p=>{
   let poly=[[0,0],[w,0],[w,h],[0,h]];
+  // A bisector outside the cell cannot clip it. Tighten the enclosing
+  // radius as the cell shrinks, avoiding thousands of short-lived arrays.
+  let radiusSq=w*w+h*h;
   for(const q of points){
    if(q===p||!poly.length)continue;
    const dx=q[0]-p[0],dy=q[1]-p[1],k=(dx*(p[0]+q[0])+dy*(p[1]+q[1]))*.5;
+   if(dx*dx+dy*dy>4*radiusSq)continue;
+   let outside=false;
+   for(let j=0;j<poly.length;j++)if(dx*poly[j][0]+dy*poly[j][1]>k){outside=true;break}
+   if(!outside)continue;
    const next=[];
    let a=poly.at(-1),da=dx*a[0]+dy*a[1]-k;
    for(const b of poly){
@@ -26,7 +33,8 @@ function fracture(w,h,x,y){
     if(db<=0)next.push(b);
     a=b;da=db;
    }
-   poly=next;
+   poly=next;radiusSq=0;
+   for(const v of poly)radiusSq=Math.max(radiusSq,(v[0]-p[0])**2+(v[1]-p[1])**2);
   }
   return poly;
  }).filter(p=>p.length>=3);
@@ -67,7 +75,7 @@ export function windowEffects(scene,audio,floorY){
   const v=T.MathUtils.clamp(hit.point.y-y+h/2,.001,h-.001);
   const sign=dir.x*sn+dir.z*cs<0?-1:1;
   broken.set(p,{g,idx,saved:g.index.array.slice(idx*6,idx*6+6)});
-  g.index.array.fill(idx*4,idx*6,idx*6+6);g.index.needsUpdate=true;
+  g.index.array.fill(idx*4,idx*6,idx*6+6);g.index.addUpdateRange(idx*6,6);g.index.needsUpdate=true;
   const pieces=[];
   for(const poly of fracture(w,h,u,v)){
    let a=0,b=0,rim=0;
@@ -144,7 +152,7 @@ export function windowEffects(scene,audio,floorY){
   dirty=false;
  }
  function reset(){
-  for(const {g,idx,saved} of broken.values()){g.index.array.set(saved,idx*6);g.index.needsUpdate=true}
+  for(const {g,idx,saved} of broken.values()){g.index.array.set(saved,idx*6);g.index.addUpdateRange(idx*6,6);g.index.needsUpdate=true}
   broken.clear();events.length=0;mesh.visible=false;
  }
  function warmBuffers(warm){

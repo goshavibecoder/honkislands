@@ -1,6 +1,6 @@
 import {crewMotion} from './district-crew.js?v=211';
-import {mountHUD} from './district-hud.js?v=211';
-import {windowEffects} from './district-glass.js?v=208';
+import {mountHUD} from './district-hud.js?v=212';
+import {windowEffects} from './district-glass.js?v=212';
 import {districtPasses} from './district-render.js?v=211';
 import {prefetchProps} from './district-props.js?v=206';
 import {buildTraffic} from './district-motion.js?v=211';
@@ -185,7 +185,7 @@ import {createOriginalHonkActor} from './original-honk-actors.js?v=180';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
 function nightDistrict(viewer,hud,tone,leave,audio){
- let engine,volume;
+ let engine,volume,engineOn=false;
  if(audio){
   engine=audio.createOscillator();volume=audio.createGain();
   const filter=audio.createBiquadFilter();filter.frequency.value=195;
@@ -360,11 +360,14 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    filter.dispose();cube.dispose();asphalt.dispose();r.setRenderTarget(before);
   }
  }
+ const displaySize=new T.Vector2();
  function renderDistrict(){
   const r=viewer.renderer,canvas=r.domElement;
   paintReflections(r);
   // Use the actual display density inside the cabinet, independently of island scaling.
-  const wCSS=canvas.clientWidth||innerWidth,hCSS=canvas.clientHeight||innerHeight;
+  // Logical size is set by the viewer on resize. No layout reads after HUD updates.
+  r.getSize(displaySize);
+  const wCSS=displaySize.x||innerWidth,hCSS=displaySize.y||innerHeight;
   const ultra=viewer.ultra?.active,mobile=viewer.renderQuality.mobile;
   const budget=mobile?(ultra?5200000:3500000):(ultra?10000000:5500000);
   const ratio=Math.min(3,Math.max(ultra?2:1.4,devicePixelRatio),Math.sqrt(budget/(wCSS*hCSS)),r.capabilities.maxTextureSize/Math.max(wCSS,hCSS));
@@ -578,7 +581,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   attrs.skinIndex.needsUpdate=attrs.skinWeight.needsUpdate=true;armGeometry.userData.streetSleeves=true;
  }
  installDriverVolumeSkin(actor.mesh);
- const hero=group(scene),pos=hero.position;hero.add(actor.group);actor.mesh.receiveShadow=actor.mesh.castShadow=true;pool(hero,1.75,1.25);
+ const hero=group(scene),pos=hero.position;hero.add(actor.group);actor.group.renderOrder=-1;actor.mesh.receiveShadow=actor.mesh.castShadow=true;pool(hero,1.75,1.25);
  // The stylized player's prop follows the animated palm.
  const pistol=group(hero);
  const ink=0x181a1c,steel=0x555961;
@@ -877,8 +880,9 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  ui.hidden=true;hud.append(ui);
  const $=s=>ui.querySelector(s),stick=$('.stick'),stickKnob=$('.stick i'),cross=$('.cross'),ride=$('.ride'),fire=$('.blast');
  let stride=0,queued=false,raised=0,aiming=false,confirmHit=0;
+ const footTarget=new V(),wristPose=new T.Euler();
  const velocity=new T.Vector2(),palm=new V(),wrist=new T.Quaternion(),bend=new V(-.42,-1,.05);
- let car=null,yaw=0,pitch=-.11,drag=null,finger=null,trigger=null,axisX=0,axisY=0,clock=0,step=0,cool=0,health=100,count=0,wave=0,gap=0,notice=0,hit=0,flare=0,end=false,free=false,grace=0,idle=0;
+ let car=null,yaw=0,pitch=-.11,drag=null,fireDrag=null,finger=null,trigger=null,axisX=0,axisY=0,clock=0,step=0,cool=0,health=100,count=0,wave=0,gap=0,notice=0,hit=0,flare=0,end=false,free=false,grace=0,idle=0;
  const keys=new Set(),focus=new V(),dest=new V(),target=new V(),mid=new V(),forward=new V();
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
  // Contacts use the same rectangles as walls, trimmed doorways and furniture.
@@ -928,11 +932,11 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   el.onpointerdown=e=>{if(e.button===0){e.stopPropagation();e.preventDefault();el.setPointerCapture(e.pointerId);run()}};
   el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();run()}};
  }
- function stop(){traffic.mute();queued=aiming=false;velocity.set(0,0);keys.clear();finger=drag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
+ function stop(){if(engineOn){engineOn=false;volume.gain.setTargetAtTime(0,audio.currentTime,.04)}traffic.mute();queued=aiming=false;velocity.set(0,0);keys.clear();finger=drag=fireDrag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
  function reset(){
   idle=confirmHit=0;velocity.set(0,0);tip.visible=impact.visible=blasts.visible=false;
   light.intensity=lamp.intensity=0;camera.fov=65;camera.updateProjectionMatrix();
-  glazing.reset();traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
+  staticRange=-1;glazing.reset();traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=0;flare=-1;health=100;end=free=false;
   cars.forEach((c,i)=>{const [x,z,a]=parking[i];c.dents=c.repair=0;c.g.visible=true;c.pos.set(x,0,z);c.g.rotation.y=a;c.speed=0;c.body.rotation.z=0});
   shots.forEach(s=>s.orb.visible=false);$('.result').hidden=true;waveStart();say('Midnight Run',1.8);
  }
@@ -958,7 +962,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    }
    if(car)say('No room to exit');
   }
-  trigger=null;aiming=queued=false;velocity.set(0,0);keys.delete('Space');
+  trigger=fireDrag=drag=null;aiming=queued=false;velocity.set(0,0);keys.delete('Space');
  }
  function cameraPose(dt){
   const p=car?.pos||pos,cs=Math.cos(yaw),sn=Math.sin(yaw),portrait=clamp((1-camera.aspect)*2,0,1);
@@ -993,8 +997,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    camera.rotation.set(-Math.atan2(camera.position.y-focus.y,Math.max(.001,back))+.115,yaw,0,'YXZ');
   }else{
    hero.visible=distance(camera.position,pos)>(zoom?1.13:.91);
-   const recoil=Math.max(0,cool-.16)/.09;
-   camera.rotation.set(pitch+recoil*recoil*(zoom?.006:.012),yaw,.003*recoil,'YXZ');
+   // Keep the sight line stable. The visible kick belongs to the arm animation.
+   camera.rotation.set(pitch,yaw,0,'YXZ');
   }
   camera.updateMatrixWorld();sky.position.copy(camera.position);
  }
@@ -1039,15 +1043,15 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     const t=(step+(side>0?.5:0))%1;
     const lift=t<.5?0:Math.sin((t-.5)*tau);
     const reach=(t<.5?.25-t:.5*T.MathUtils.smoothstep(t,.5,1)-.25)*cycle*stride/actor.height;
-    actor.leg(side,new V(side*.10-velocity.x/norm*reach*.66,.045+(.052+.036*run)*lift*stride,.035+velocity.y/norm*reach));
+    actor.leg(side,footTarget.set(side*.10-velocity.x/norm*reach*.66,.045+(.052+.036*run)*lift*stride,.035+velocity.y/norm*reach));
    }
    actor.bones['shoulder1'].rotation.x=.15+.31*stride*Math.cos(tau*step);
    actor.bones['elbow1'].rotation.x=-.24;
-   const kick=clamp((cool-.145)/.105,0,1);
+   const kick=T.MathUtils.smoothstep(flare,-.085,.052);
    raised=aiming||trigger!==null||queued||keys.has('Space')?1:T.MathUtils.damp(raised,cool>-.85?1:0,9,dt);
    pistol.rotation.set(-pitch-.21*kick+.035*sway+.68*(1-raised),.085,.065*(1-raised),'YXZ');
    palm.set(-.308+.007*sway,.393+.107*raised+.09*pitch+.019*kick,.205+.038*raised-.026*kick+.012*sway);
-   wrist.setFromEuler(new T.Euler(-1.12+.26*(1-raised)-.46*pitch,.085,-.12));
+   wrist.setFromEuler(wristPose.set(-1.12+.26*(1-raised)-.46*pitch,.085,-.12));
    actor.arm(-1,palm,bend,wrist);
    pistol.position.copy(palm).multiplyScalar(actor.height);
    pistol.position.y-=.036;
@@ -1067,6 +1071,19 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  }
  const ray=new T.Raycaster(),obstruction=new T.Raycaster(),origin=new V(),dir=new V();
  ray.layers.enable(1);obstruction.layers.enable(1);
+ // Reuse only the static world hit when the camera hasn't moved. Cars and
+ // characters are tested on every shot, including those entering the sight line.
+ const staticOrigin=new V(),staticDir=new V();
+ let staticRevision=-1,staticHit=null,staticRange=-1;
+ function citySurface(){
+  const revision=releaseDistrict.revision();
+  if(staticRevision===revision&&staticOrigin.equals(ray.ray.origin)&&staticDir.equals(ray.ray.direction)&&ray.far<=staticRange){
+   return staticHit&&staticHit.distance<=ray.far?staticHit:null;
+  }
+  staticRevision=revision;staticOrigin.copy(ray.ray.origin);staticDir.copy(ray.ray.direction);
+  staticRange=ray.far;staticHit=passes.firstSurface(ray);
+  return staticHit;
+ }
  const candidates=[],box=new T.Box3(),entry=new V(),hits=[];
  function inRange(r,o,radius,top){
   const v=o.pos;
@@ -1084,6 +1101,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     item.t=24;item.root.visible=false;health=Math.min(100,health+36);tone(405,995,.28);say('Health restored',1);
    }
   }
+  const cycling=cool>0;
   cool-=dt;hit-=dt;flare-=dt;grace-=dt;
 
   if(gap>0&&(gap-=dt)<=0)waveStart();
@@ -1107,7 +1125,10 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   if(cross.hidden!==(!!car))cross.hidden=!!car;
   cross.classList.toggle('tight',aiming);
   if(!car&&!end&&(queued||trigger!==null||keys.has('Space'))&&cool<=.00001){
-   queued=false;cool=.25;flare=.052;pop();
+   // Carry fractional frame time across a held burst. A new press never
+   // inherits expired time and never emits several shots in one frame.
+   cool=.25+(cycling&&!queued?clamp(cool,-.08,0):0);
+   queued=false;flare=.052;pop();
    // Pick the first visible triangle under the center pixel. No proximity scoring.
    ray.set(camera.position,forward);ray.near=.035;ray.far=85;
    let hitObject=null,surface=null;
@@ -1130,7 +1151,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     else{test(o.body,o);for(const wheel of o.wheels)test(wheel,o)}
    }
    test(ground,null);
-   const solidHit=passes.firstSurface(ray);
+   const solidHit=citySurface();
    if(solidHit&&solidHit.distance<ray.far){surface=solidHit;ray.far=surface.distance;hitObject=null}
    target.copy(camera.position).addScaledVector(forward,ray.far);
    // Keep walls and cars between Honk and the visible point solid at corners.
@@ -1145,7 +1166,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
      if(h&&h.distance<origin.distanceTo(target)){hitObject=c;target.copy(h.point)}
     }
    }
-   if(!hitObject)glazing.smash(surface,forward);
+   if(!hitObject&&glazing.smash(surface,forward))staticRange=-1;
    if(hitObject?.pivot){
     hitObject.flash=.185;confirmHit=.145;
     cross.classList.toggle('finish',hitObject.hp===1);
@@ -1156,7 +1177,6 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    if(hitObject?.pivot)impact.position.y=-5;
 
   }
-  cross.classList.toggle('firing',cool>.165);
   confirmHit-=dt;cross.classList.toggle('confirmed',confirmHit>0);
   tip.visible=flare>0&&!car;
   if(tip.visible){
@@ -1164,8 +1184,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    flame.scale.set(.83,.83,1.2+flare*24);
   }
   light.intensity=tip.visible?2.9:0;
-  impact.visible=cool>.16&&!car;
-  impact.scale.setScalar(Math.max(0,(.26-cool)*3.8));
+  impact.visible=flare>-.038&&!car;
+  impact.scale.setScalar(Math.max(0,(.062-flare)*3.8));
   for(const s of shots){
    if(!s.orb.visible)continue;
    const b=s.orb.position,n=Math.max(1,Math.ceil(dt*16/.22));
@@ -1192,14 +1212,40 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   if(e.code==='Enter'&&end)reset();
   keys.add(e.code);e.stopImmediatePropagation();e.preventDefault();
  }
- listen(document,'visibilitychange',()=>{if(document.hidden&&volume)volume.gain.value=0});
+ listen(document,'visibilitychange',()=>{if(document.hidden){stop();if(volume)volume.gain.value=0}});
  listen(window,'keyup',e=>keys.delete(e.code));listen(window,'blur',stop);
+ // The fire thumb remains captured while another finger temporarily looks.
+ // Always track its latest position so returning control doesn't jump.
+ function pointer(e){
+  viewer.renderer.getSize(displaySize);
+  const size=clamp(Math.min(displaySize.x,displaySize.y),338,610);
+  return {id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,speed:0,
+   touch:e.pointerType==='touch',size,height:Math.max(1,displaySize.y)};
+ }
+ function pan(d,e,active){
+  const dx=e.clientX-d.x,dy=e.clientY-d.y,elapsed=e.timeStamp-d.time;
+  d.x=e.clientX;d.y=e.clientY;d.time=e.timeStamp;
+  if(!active){d.speed=0;return}
+  if(!(dx||dy))return;
+  let gain=(aiming?1.82:3.92)/d.size;
+  if(d.touch&&!car){
+   // Slow movement follows the screen projection. Fast swipes retain the
+   // original full turn speed. Apply immediately, without a trailing camera.
+   const ms=clamp(elapsed,4,50);
+   if(elapsed>80)d.speed=0;
+   d.speed+= (Math.hypot(dx,dy)/ms-d.speed)*(1-Math.exp(-ms/21));
+   const fast=T.MathUtils.smoothstep(d.speed,.16,1.05);
+   const precision=2*Math.tan(camera.fov*pi/360)/d.height;
+   gain=T.MathUtils.lerp(Math.min(gain,precision*(aiming?.95:1.22)),gain,fast);
+  }
+  yaw-=dx*gain;pitch=clamp(pitch-dy*gain*(d.touch&&!car?.9:.72),-.72,.36);idle=0;
+ }
  function look(e){
-  if(!drag||drag.id!==e.pointerId)return;
-  // Fast traversal with deliberate fine movement while zoomed.
-  const scale=(aiming?1.82:3.92)/clamp(Math.min(ui.clientWidth,ui.clientHeight),338,610);
-  yaw-=(e.clientX-drag.x)*scale;pitch=clamp(pitch-(e.clientY-drag.y)*scale*.72,-.72,.36);
-  drag.x=e.clientX;drag.y=e.clientY;idle=0;
+  const d=fireDrag?.id===e.pointerId?fireDrag:drag;
+  if(!d||d.id!==e.pointerId)return;
+  const samples=d.touch&&e.getCoalescedEvents?.();
+  if(samples?.length){for(const sample of samples)pan(d,sample,d===drag)}
+  else pan(d,e,d===drag);
  }
  press($('.scope'),()=>{if(!car&&!end)aiming=!aiming});
  ui.oncontextmenu=e=>e.preventDefault();
@@ -1208,7 +1254,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   if(drag&&drag.id!==trigger)return;
   if(!car&&e.button===2)aiming=!aiming;
   if(!car&&e.pointerType==='mouse'&&e.button===0){queued=true;trigger=e.pointerId}
-  ui.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+  ui.setPointerCapture(e.pointerId);drag=pointer(e);
  };
  ui.onpointermove=look;
  let stickRect;
@@ -1221,7 +1267,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  };
  fire.onpointerdown=e=>{
   if(end||trigger!==null)return;queued=!car;trigger=e.pointerId;fire.setPointerCapture(trigger);
-  if(!drag)drag={id:trigger,x:e.clientX,y:e.clientY};
+  fireDrag=pointer(e);if(!drag)drag=fireDrag;
  };
  $('.offhand').onpointerdown=e=>{
   if(car||end||trigger!==null)return;
@@ -1229,8 +1275,9 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  };
  ui.onpointerup=ui.onpointercancel=ui.onlostpointercapture=e=>{
   if(e.pointerId===finger){finger=null;axisX=axisY=0;stickKnob.style.transform='none'}
-  if(e.pointerId===trigger)trigger=null;
-  if(e.pointerId===drag?.id)drag=null;
+  if(e.pointerId===trigger){trigger=null;fireDrag=null}
+  if(e.pointerId===drag?.id)drag=fireDrag;
+
  };
  ride.onpointerdown=e=>{if(e.button===0){e.preventDefault();interact()}};ride.onkeydown=e=>{if(e.key==='Enter')interact()};$('.out').onclick=leave;
  $('.again').onclick=reset;$('.free').onclick=()=>{free=true;end=false;$('.result').hidden=true;health=100;shots.forEach(s=>s.orb.visible=false)};
@@ -1297,8 +1344,9 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    else {tip.visible=impact.visible=false;light.intensity=0}
    effects(dt);
    if(engine){
-    volume.gain.setTargetAtTime(car&&!end&&!document.hidden ? .045 : 0,audio.currentTime,.08);
-    engine.frequency.setTargetAtTime(39+Math.abs(car?.speed||0)*[9.4,6.1,4.7,3.97][car?.gear||0],audio.currentTime,.07);
+    const running=!!car&&!end&&!document.hidden;
+    if(running!==engineOn){engineOn=running;volume.gain.setTargetAtTime(running?.045:0,audio.currentTime,.08)}
+    if(running)engine.frequency.setTargetAtTime(39+Math.abs(car.speed)*[9.4,6.1,4.7,3.97][car.gear||0],audio.currentTime,.07);
    }
    sync();renderDistrict();
   },

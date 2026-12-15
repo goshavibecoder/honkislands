@@ -8,7 +8,8 @@ const css=`
 .signal-hud:has(.midnight:not([hidden])){background:none}
 .signal-hud:has(.midnight:not([hidden]))>:not(.midnight){display:none!important}
 .midnight{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;--gold:#ffcf62;--base:#0b1119ac;--t:max(14px,env(safe-area-inset-top));--l:max(16px,env(safe-area-inset-left));--r:max(16px,env(safe-area-inset-right));--b:max(22px,env(safe-area-inset-bottom));--map:clamp(94px,21vmin,144px);--pad:clamp(110px,26vmin,146px);--main:clamp(78px,17vmin,96px);font:700 12px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:white;background:linear-gradient(#05091277,transparent 24%,transparent 73%,#05091260)}
-.midnight *{box-sizing:border-box}
+.midnight *{box-sizing:border-box;-webkit-touch-callout:none}
+.midnight{-webkit-touch-callout:none}
 .midnight svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
 .signal-hud .midnight button,.midnight .stick{display:flex;align-items:center;justify-content:center;padding:0;border-radius:50%;border:1px solid #ffffff61;background:var(--base);color:white;box-shadow:0 2px 10px #0003,inset 0 1px #fff1;touch-action:none;font:inherit;min-width:44px;min-height:44px;-webkit-tap-highlight-color:transparent}
 .signal-hud .midnight button:active,.signal-hud .midnight button[aria-pressed=true]{background:var(--gold);color:#11161c;scale:.95}
@@ -45,11 +46,13 @@ const css=`
 .midnight .ride svg{width:25px;height:25px}
 .midnight:not(.driving) .auto,.midnight.driving .foot{display:none}
 .midnight .cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:white;box-shadow:0 0 2px 1px #0009;pointer-events:none}
-.midnight .cross:before,.midnight .cross:after{content:'';position:absolute;left:1px;top:-2px;width:2px;height:8px;box-shadow:0 -11px white,0 11px white;filter:drop-shadow(0 0 1px black)}
+/* The centre stays fixed even when hit feedback is playing. */
+.midnight .cross:before,.midnight .cross:after{content:'';position:absolute;left:1px;top:-1px;width:2px;height:6px;box-shadow:0 -10px white,0 10px white;filter:drop-shadow(0 0 1px #000)}
 .midnight .cross:after{transform:rotate(90deg)}
-.midnight .cross.tight{transform:translate(-50%,-50%) scale(.76)}
-.midnight .cross.confirmed{background:#ff7755;transform:translate(-50%,-50%) rotate(45deg)}
-.midnight .cross.confirmed:before,.midnight .cross.confirmed:after{box-shadow:0 -11px #ff7755,0 11px #ff7755}
+.midnight .cross.tight{transform:translate(-50%,-50%) scale(.78)}
+.midnight .cross i{position:absolute;inset:-15px;opacity:0;transform:rotate(45deg);background:linear-gradient(currentColor,currentColor) center/2px 100% no-repeat,linear-gradient(currentColor,currentColor) center/100% 2px no-repeat;mask:radial-gradient(circle,transparent 9px,black 10px);-webkit-mask:radial-gradient(circle,transparent 9px,black 10px);color:#ff795a}
+.midnight .cross.confirmed i{opacity:1}
+.midnight .cross.finish i{color:var(--gold)}
 .midnight .note,.midnight .keys{position:absolute;left:50%;translate:-50% 0;display:flex;align-items:center;width:max-content;pointer-events:none}
 .midnight .note{top:calc(var(--t) + 118px);gap:12px;font-size:13px;text-transform:uppercase;letter-spacing:2px;text-shadow:0 1px 5px black,0 1px 14px black}
 .midnight .note:before,.midnight .note:after{content:'';width:28px;height:2px;background:var(--gold);box-shadow:0 1px 6px #0007}
@@ -65,10 +68,6 @@ const css=`
 .midnight .out{position:relative;z-index:2}
 .midnight .mission em{font-style:normal}
 .midnight:has(.result:not([hidden]))>:not(.topline,.result){visibility:hidden}
-.midnight .cross{transition:transform 80ms ease-out}
-.midnight .cross.firing:not(.confirmed){transform:translate(-50%,-50%) scale(1.24)}
-.midnight .cross.firing.tight:not(.confirmed){transform:translate(-50%,-50%) scale(.93)}
-.midnight .cross.finish:before,.midnight .cross.finish:after{box-shadow:0 -11px var(--gold),0 11px var(--gold)}
 .midnight .mission{width:max-content;background:#09101bb3;padding:6px 9px;border-radius:8px}
 .midnight .hp{background:#09101bb3;border-radius:9px;padding:5px 9px;width:max-content}
 .midnight .vitals{gap:4px}
@@ -97,7 +96,7 @@ export function mountHUD(ui,blocks,rivals,pickups,cars){
  <div class="vitals"><div class="hp">${icon('<path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z"/>')}<div class="life"><i></i></div><b></b></div>
  <div class="mission"><b></b><span>${target}<em></em></span></div></div>
  <div class="radar"><canvas width="320" height="320"></canvas><div class="speed auto"><b></b><i>KM/H</i></div></div>
- <div class="cross"></div><div class="note" hidden></div>
+ <div class="cross"><i></i></div><div class="note" hidden></div>
  <div class="stick">${icon('<path d="m11 2 1-1 1 1m9 9 1 1-1 1M11 22l1 1 1-1M2 11l-1 1 1 1"/>')}<i></i></div>
  <button class="offhand" aria-label="Fire left">${shoot}</button>
  <button class="scope" aria-label="Aim" aria-pressed="false">${target}</button>
@@ -133,7 +132,7 @@ export function mountHUD(ui,blocks,rivals,pickups,cars){
  function track(n){if(last[cursor]!==n){dirty=true;last[cursor]=n}cursor++}
  function marker(p,visible){track(visible?Math.round(p.x*3):999);track(visible?Math.round(p.z*3):999)}
  function drawMap(p,yaw,car){
-  cursor=0;dirty=false;track(p.x);track(p.z);track(yaw);
+  cursor=0;dirty=false;track(Math.round(p.x*3));track(Math.round(p.z*3));track(Math.round(yaw*34));
   for(const e of rivals)marker(e.pos,e.hp);
   for(const o of pickups)marker(o.root.position,o.root.visible);
   for(const o of cars)marker(o.pos,o!==car&&!o.repair);
