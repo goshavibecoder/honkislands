@@ -90,7 +90,8 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
    const dx=(nx*co-ny*si)*l,dy=(nx*si+ny*co)*l,dz=nz*l;
    b.n.push(cs*dx+sn*dz,dy,-sn*dx+cs*dz);
    const light=m==='light'?1:dy<-.5?.56:dy>.5?1.04:.88+.12*P.getY(i);
-   b.col.push(light*color.r,light*color.g,light*color.b);
+   const ao=m==='light'?1:.66+.34*T.MathUtils.smoothstep(v,.1,1.35);
+   b.col.push(light*color.r*ao,light*color.g*ao,light*color.b*ao);
    if(Math.abs(dy)>.6)b.uv.push(u/size,-t/size);
    else b.uv.push((Math.abs(dx)>.6?t:u)/size,v/size);
   }
@@ -118,8 +119,8 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
     float window=smoothstep(6.5,10.,max(q.x,q.y))*(1.-smoothstep(2.7,4.1,height));
     float wash=exp(-1.75*abs(q.y-9.19))*smoothstep(2.8,3.7,q.x);
     float pool=lamp*(.43+.57*smoothstep(.15,1.45,height))+.6*wash;
-    vec3 fill=vec3(.45,.49,.56)*(club?.56:1.)+vec3(.49,.52,.58)*window;
-    outgoingLight=outgoingLight*fill+diffuseColor.rgb*warmth*pool*(gallery?1.18:1.45);
+    vec3 fill=vec3(.51,.55,.63)*(club?.66:1.)+vec3(.49,.52,.58)*window;
+    outgoingLight=outgoingLight*fill+diffuseColor.rgb*warmth*pool*(gallery?1.31:1.77);
     if(height<.2){
       vec3 eye=normalize(cameraPosition-roomCoord);
       vec2 shine=q-vec2(5.62,5.5)+2.45*eye.xz*sign(roomCoord.xz)*(sign(abs(roomCoord.xz)-16.))/-max(.45,eye.y);
@@ -443,7 +444,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      piece(a+dir*(w*.5-.047),base+1.717,9.804,.097,2,.16,'metal',frame);
     }
     // Deep reveals, outer glazing, separate sashes and recessed blinds.
-    piece(a,base+1.718,9.53,w,2,.048,lit?'light':'pane',lit?[0xf4cc98,0xb8885d,0xffdfac][k%3]:[0x455468,0x223745,0x3b464b][k%3]);
+    piece(a,base+1.718,9.53,w,2,.048,lit?'light':'pane',lit?[0xffc282,0xb37754,0xffe0a8][k%3]:[0x455468,0x223745,0x3b464b][k%3]);
     if(lit){
      const wide=w*(.15+.23*random());
      piece(a+(w-wide)*.49,base+1.7,9.62,wide,1.94,.035,'fabric',0x927350);
@@ -537,6 +538,28 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
    }
   }
  }
+ // Suspended lights at the central crossing. Each cable runs between
+ // real corners of the buildings, clear of all four entrances.
+ for(let k=0;k<4;k++){
+  origin(0,0,pi*k/2);
+  const sag=x=>5.97+.014*x*x;
+  for(let j=-10;j<10;j++){
+   const x=j*.68,y=sag(x),dy=sag(x+.68)-y;
+   piece(x+.34,y+dy*.5,6.28,.695,.027,.027,'metal',0x1e2231,cube,Math.atan2(dy,.68));
+  }
+  for(const x of [-2.32,2.32]){
+   piece(x,5.76,6.28,.055,.61,.055,'metal',iron);
+   piece(x,4.98,6.28,.51,1.32,.26,'metal',0x191e24);
+   piece(x,4.98,6.421,.448,1.245,.055,'metal',0x473820);
+   for(let j=0;j<3;j++){
+    const y=5.36-.38*j,on=j===(k%2===0?2:0);
+    piece(x,y,6.459,.36,.365,.115,'metal',0x11151d);
+    piece(x,y,6.535,.266,.266,.091,on?'light':'matte',on?(j===2?0x47ffcd:0xff4424):0x252733,bulb);
+    piece(x,y+.155,6.56,.36,.04,.22,'metal',0x212129);
+   }
+  }
+ }
+ finish();
  const spike=new T.ConeGeometry(.5,1,5);
  for(let k=0;k<4;k++){
   origin(0,0,k*pi/2);
@@ -602,7 +625,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
      piece(u,y+1.63,front-.002,w,2.16,.055,'pane',lit?0x916b43:[0x303a41,0x35404a,0x48515b][(l+1+m)%3]);
      if(lit){
       const shade=.38+random()*.48;
-      piece(u,y+1.51,front-.048,w-.19,1.91,.021,'light',[0xb78a60,0x966e47,0x78654a,0xd7b483][Math.floor(random()*4)]);
+      piece(u,y+1.51,front-.048,w-.19,1.91,.021,'light',[0xe2ab73,0x9c694c,0x827b72,0xffd695][Math.floor(random()*4)]);
       piece(u,y+2.55-shade*.5,front-.076,w,shade,.044,'fabric',0x938675);
      }
      for(const s of [-1,1])piece(u+s*w*.23,y+1.62,front-.117,.07,2.22,.09,'metal',iron);
@@ -642,7 +665,7 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  city.traverse(o=>{o.matrixAutoUpdate=false});
  sun.castShadow=true;
  sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;
- const resolution=renderer.capabilities.maxTextureSize>=4096&&devicePixelRatio<=1.5?4096:2048;
+ const resolution=renderer.capabilities.maxTextureSize>=4096&&devicePixelRatio<=1.5&&!matchMedia('(pointer:coarse)').matches?4096:2048;
  sun.shadow.mapSize.set(resolution,resolution);
  Object.assign(sun.shadow.camera,{left:-48,right:48,top:48,bottom:-48,near:.2,far:171});
  sun.position.multiplyScalar(1.4);sun.shadow.camera.updateProjectionMatrix();

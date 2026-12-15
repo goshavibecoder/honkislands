@@ -31,6 +31,7 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
  function find(x,z,a,c){
   const body=boundary(x,z,a,c);
   for(const b of fixed){
+   if(abs(x-b.x)>b.w+2.64||abs(z-b.z)>b.d+2.64)continue;
    const hit=contact(body,b);if(hit)return hit;
   }
   for(const o of cars)if(o!==c&&!o.repair){
@@ -39,14 +40,14 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
   return null;
  }
  function resetCar(c){
-  c.velocity=vec();c.gear=0;c.trail=null;c.lastFloor=undefined;c.steer=c.pitchTarget=c.skid=c.jounce=c.lift=c.rollTarget=c.spin=c.speed=c.dip=c.lean=c.sway=c.tilt=c.cooldown=c.damage=0;
+  c.turn=c.slip=c.shift=c.throttle=0;c.rev=.12;c.braking=false;c.velocity=vec();c.gear=0;c.trail=null;c.lastFloor=undefined;c.steer=c.pitchTarget=c.skid=c.jounce=c.lift=c.rollTarget=c.spin=c.speed=c.dip=c.lean=c.sway=c.tilt=c.cooldown=c.damage=0;
   c.body.rotation.set(0,0,0);c.body.position.y=0;for(const w of c.wheels)w.rotation.set(0,0,0);
   for(const m of c.body.children)if(m.userData.original){
    m.geometry.dispose();m.geometry=m.userData.original;delete m.userData.original;
   }
  }
  cars.forEach(resetCar);
- let shake=0,soundTimer=0,skidGain;
+ let shake=0,soundTimer=0,skidGain,skidding=false;
  // Reuse a filtered noise bed for tyre scrub. It fades with lateral slip.
  if(audio){
   const noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate),samples=noise.getChannelData(0);
@@ -118,6 +119,7 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
   source.connect(gain);gain.connect(audio.destination);
   source.onended=()=>{source.disconnect();gain.disconnect()};source.start();
  }
+ const dentPoint=new T.Vector3();
  function dent(c,x,z,nx,nz,speed){
   const cs=cos(c.g.rotation.y),sn=sin(c.g.rotation.y);
   const u=(x-c.pos.x)*cs-(z-c.pos.z)*sn,v=(x-c.pos.x)*sn+(z-c.pos.z)*cs;
@@ -125,9 +127,10 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
   c.dip-=front*min(.83,speed*.052);c.lean-=side*min(1,speed*.076);
   if(!c.model||speed<4||c.damage>=1)return;
   const severity=min(1-c.damage,(speed-3)*.038);
-  c.damage+=severity;
+  c.damage+=severity;dentPoint.set(u,.49,v);
   for(const mesh of c.body.children){
    if(!mesh.isMesh||mesh.material.transparent)continue;
+   if(mesh.geometry.boundingBox?.distanceToPoint(dentPoint)>1.44)continue;
    if(!mesh.userData.original){mesh.userData.original=mesh.geometry;mesh.geometry=mesh.geometry.clone()}
    const g=mesh.geometry,p=g.attributes.position;
    for(let j=0;j<p.count;j++){
@@ -197,13 +200,15 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
    if(c.repair)continue;
    c.cooldown-=seconds;
    const driver=c===active,a=c.g.rotation.y,u=cos(a),s=sin(a),v=c.velocity;
-   if(!driver&&v.lengthSq()<.0005&&abs(c.spin)<.01){v.set(0,0);c.speed=c.spin=c.sway=0;continue}
+   if(!driver&&v.lengthSq()<.0005&&abs(c.spin)<.01){v.set(0,0);c.turn=c.slip=c.speed=c.spin=c.sway=0;continue}
    // Resolve power, braking and lateral tyre force in vehicle space (metres/second).
    const speed=-s*v.x-u*v.y,across=u*v.x-s*v.y,pace=abs(speed);
    const top=c===cars[0]?25:c===cars[1]?23:27;
+   c.shift=max(0,c.shift-seconds);
    const throttle=driver&&!brake?y:0;
+   c.throttle=damp(c.throttle,abs(throttle),throttle?11:18,seconds);
    const opposing=throttle*speed<-.17,stopping=driver&&(brake||opposing);
-   const target=driver?-x*(.65-.36*smoothstep(pace,3,24)):0;
+   const target=driver?-x*(.71-.41*smoothstep(pace,3,24))*(.74+.26*abs(x)):0;
    c.steer=damp(c.steer,target,abs(target)>.02?8.9:12,seconds);
    let drive=speed,sideSpeed=across;
    if(stopping||!throttle){
@@ -214,24 +219,43 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
     drive*=coast;sideSpeed*=coast;
    }else{
     const limit=throttle>0?top:8;
-    const power=throttle*(throttle>0?10.6:6.3);
+    const power=throttle*(throttle>0?11.6:6.3)*(1-.43*smoothstep(c.shift,0,.09));
     drive+=power*(1-min(1,(pace/limit)**2))*seconds;
     if(pace>limit)drive=damp(drive,Math.sign(speed)*limit,2.4,seconds);
    }
-   // Bicycle steering. Tyres on wet asphalt can only redirect a finite
-   // amount of momentum per step, especially while braking or after impact.
-   const yawRate=clamp(speed*Math.tan(c.steer)/2.68,-1.63,1.63);
-   const yawLimit=14.2/max(pace,7);
-   const turn=clamp(yawRate,-yawLimit,yawLimit)*(brake?1.18:1);
-   const heading=a+(turn+c.spin)*seconds;
-   const grip=c.cooldown>0?4.4:brake?6.3:13.8;
-   const drift=clamp(sideSpeed*(1-exp(-(brake?3.2:11)*seconds)),-grip*seconds,grip*seconds);
-   const slide=sideSpeed-drift;
+   // Two contact patches. Lateral velocity at each axle includes yaw.
+   // Weight transfer changes the force each axle can supply when braking.
+   const rate=smoothstep(pace,1.4,5.5),leverF=1.27,leverR=1.41;
+   const longitudinal=(drive-speed)/max(.00001,seconds);
+   const transfer=clamp(-longitudinal*.012,-.1,.16);
+   const hand=driver&&brake?smoothstep(abs(x),.16,.77)*smoothstep(pace,3,9):0;
+   const yaw=c.turn+c.spin;
+   const frontSlip=sideSpeed-leverF*yaw+drive*Math.tan(c.steer);
+   const rearSlip=sideSpeed+leverR*yaw;
+   const strength=(c.cooldown>0?8.3:15.9)*(driver?1:.71);
+   const frontCap=strength*(.49+transfer*.46);
+   const rearCap=strength*(.55-transfer*.46)*(1-.56*hand);
+   const stiff=10.8/max(1,pace*.061);
+   const front=-frontCap*Math.tanh(frontSlip*stiff/frontCap);
+   const rear=-rearCap*Math.tanh(rearSlip*stiff/rearCap);
+   const limit=min(1.72,(15.5+7*hand)/max(6,pace));
+   const slow=clamp(speed*Math.tan(c.steer)/2.68,-limit,limit);
+   const torque=(rear*leverR-front*leverF)/inertia;
+   const next=c.turn+(torque-c.turn*(.86+.032*pace))*seconds;
+   c.turn=driver?clamp(damp(next,slow,(1-rate)*23,seconds),-limit,limit):0;
+   const heading=a+(c.turn+c.spin)*seconds;
+   const latForce=front+rear;
+   const slide=sideSpeed+latForce*rate*seconds-
+     sideSpeed*(1-rate)*(1-exp(-14*seconds));
+   c.slip=Math.atan2(slide,max(abs(drive),2.5));
+   // Scrubbing off speed in a slide prevents acceleration sideways.
+   const loss=abs(slide)*min(.32,abs(c.slip)*.38);
+   drive*=max(0,1-loss*seconds);
    v.set(-s*drive+u*slide,-u*drive-s*slide);
    c.spin*=exp(-(c.cooldown>0?2.26:4.3)*seconds);
-   c.pitchTarget=clamp((drive-speed)/seconds*.0029,-.042,.035);
-   c.rollTarget=clamp(-turn*drive*.0035,-.059,.059);
-   c.skid=damp(c.skid,clamp((abs(across)-1.52)*.21+(brake?pace*.035:0),0,1),10,seconds);
+   c.pitchTarget=clamp(longitudinal*.0026,-.042,.033);
+   c.rollTarget=clamp(latForce*.0034,-.054,.054);
+   c.skid=damp(c.skid,clamp((abs(rearSlip)-1.11)*.19+hand*.51+(brake?pace*.012:0),0,1),10,seconds);
    const oldX=c.pos.x,oldZ=c.pos.z;
    c.pos.x+=v.x*seconds;c.pos.z+=v.y*seconds;c.g.rotation.y=heading;
    for(let pass=0;pass<3;pass++){
@@ -239,7 +263,7 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
     if(!hit)break;
     impulse(c,hit,active);
     if(pass===2&&find(c.pos.x,c.pos.z,c.g.rotation.y,c)){
-     c.pos.x=oldX;c.pos.z=oldZ;c.g.rotation.y=a;c.spin=0;v.set(0,0);
+     c.pos.x=oldX;c.pos.z=oldZ;c.g.rotation.y=a;c.turn=c.spin=0;v.set(0,0);
     }
    }
    const height=floorY(c.pos.x,c.pos.z);
@@ -247,28 +271,40 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
    c.lastFloor=height;c.pos.y=damp(c.pos.y,height,19,seconds);if(abs(height-c.pos.y)<.001)c.pos.y=height;
    c.speed=-sin(c.g.rotation.y)*v.x-cos(c.g.rotation.y)*v.y;
 
-   c.wheels.forEach((w,k)=>{
+   for(let k=0;k<c.wheels.length;k++){
+    const w=c.wheels[k],offset=k%2?-.89:.89;
     w.rotation.order='YXZ';
-    if(k<2)w.rotation.y=c.steer;
-    w.rotation.x-=seconds*c.speed/(k<2?.308:.332);
-   });
+    if(k<2)w.rotation.y=Math.atan2(2.68*Math.tan(c.steer),2.68+offset*Math.tan(c.steer));
+    w.rotation.x-=seconds*(c.speed+offset*c.turn)/(k<2?.308:.332);
+   }
+   // Damped body springs on the same clock as the tyres.
+   if(!driver)c.pitchTarget=c.rollTarget=0;
+   c.jounce+=( -195*c.lift-15*c.jounce)*seconds;c.lift+=c.jounce*seconds;
+   c.dip+=((c.pitchTarget-c.tilt)*144-14*c.dip)*seconds;c.tilt+=c.dip*seconds;
+   c.lean+=((c.rollTarget-c.sway)*123-11*c.lean)*seconds;c.sway+=c.lean*seconds;
   }
   if(active){
-   const speed=abs(active.speed);
-   if(speed>[9,16,22,Infinity][active.gear])active.gear++;
-   else if(speed<[0,6,13,19][active.gear])active.gear--;
+   const speed=abs(active.speed),previous=active.gear;
+   if(!active.shift){
+    if(speed>[9,16,22,Infinity][active.gear])active.gear++;
+    else if(speed<[0,6,13,19][active.gear])active.gear--;
+    if(previous!==active.gear)active.shift=.135;
+   }
+   const ratio=[.094,.055,.04,.031][active.gear];
+   active.rev=damp(active.rev,clamp(.13+speed*ratio+.048*active.throttle,0,1),12,dt);
   }
-  if(skidGain)skidGain.gain.setTargetAtTime((active?.skid||0)*.157,audio.currentTime,.039);
+  if(skidGain&&(active||skidding)){skidding=!!active;skidGain.gain.setTargetAtTime((active?.skid||0)*.157,audio.currentTime,.039)}
   for(const c of cars){
-   if(c!==active){c.pitchTarget=c.rollTarget=0;if(c.velocity.lengthSq()<.1)c.skid=0}
+   if(c!==active&&c.velocity.lengthSq()<.1){
+    c.skid=0;
+    // A parked car must return to a bit-stable pose for shadow caching.
+    c.lift=damp(c.lift,0,13,dt);c.tilt=damp(c.tilt,0,12,dt);c.sway=damp(c.sway,0,11,dt);
+    if(abs(c.lift)+abs(c.tilt)+abs(c.sway)<.00012)c.lift=c.tilt=c.sway=c.jounce=c.dip=c.lean=0;
+   }
    tracks(c);
-   c.lift+=c.jounce*dt;c.jounce=(c.jounce-c.lift*168*dt)*exp(-9*dt);
-   c.body.position.y=c.lift;
-   c.tilt+=c.dip*dt;c.dip=(c.dip-(c.tilt-c.pitchTarget)*131*dt)*exp(-7.5*dt);
-   c.body.rotation.x=c.tilt;
-   const roll=c.body.rotation.z-c.rollTarget;
-   c.lean=(c.lean-roll*118*dt)*exp(-7*dt);
-   c.body.rotation.z=c.rollTarget+roll+c.lean*dt;
+   c.body.position.y=clamp(c.lift,-.067,.076);
+   c.body.rotation.x=clamp(c.tilt,-.118,.118);
+   c.body.rotation.z=clamp(c.sway,-.122,.122);
   }
  }
  function mute(){if(skidGain)skidGain.gain.setTargetAtTime(0,audio.currentTime,.02)}

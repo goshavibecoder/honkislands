@@ -71,13 +71,22 @@ const css=`
 .midnight .mission{width:max-content;background:#09101bb3;padding:6px 9px;border-radius:8px}
 .midnight .hp{background:#09101bb3;border-radius:9px;padding:5px 9px;width:max-content}
 .midnight .vitals{gap:4px}
-.midnight .speed{background:#09101bc9;padding:3px 7px;border-radius:10px}
+.midnight .speed{background:linear-gradient(125deg,#060b11e6,#111d2dcc);border:1px solid #ffffff36;border-radius:12px;padding:4px 8px 7px}
+.midnight .speed>div:first-child{display:flex;justify-content:center;align-items:center;gap:4px}
+.midnight .speed b{font-size:26px;margin:0;letter-spacing:-1px}
+.midnight .speed span{display:grid;gap:1px;text-align:center}
+.midnight .speed em{font:800 11px/1 system-ui;color:var(--gold);letter-spacing:0}
+.midnight .speed i{font-size:8px;color:#e5edf7;letter-spacing:.35px}
+.midnight .speed .tach{margin-top:3px;background:#ffffff32;height:4px;border-radius:2px;overflow:hidden;transform:skewX(-16deg);-webkit-mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%);mask:repeating-linear-gradient(90deg,#000 0 8%,transparent 8% 10%)}
+.midnight .tach u{display:block;height:100%;background:var(--gold);transform-origin:left}
+.midnight .tach.high u{background:#ff7057}
+@media(max-height:480px){.midnight .speed{margin-top:7px;padding:3px 4px 5px}.midnight .speed b{font-size:21px}}
 .midnight .stick i{background:radial-gradient(circle at 45% 32%,#fffe,#c8d4da90 70%);box-shadow:0 2px 12px #0005,inset 0 0 0 4px #ffffff30}
 .midnight .result{background:linear-gradient(#090d15aa,#090d15ee)}
 .midnight .recap{letter-spacing:2px;text-transform:uppercase;font-size:11px;margin-bottom:8px}
 @media(orientation:portrait){
  .midnight .note{top:calc(var(--t) + var(--map) + 26px);max-width:95%;text-align:center}
- .midnight.driving .note{top:calc(var(--t) + var(--map) + 56px)}
+ .midnight.driving .note{top:calc(var(--t) + var(--map) + 68px)}
 }
 @media(max-width:360px){.midnight .note{font-size:11px;letter-spacing:1px}}
 @media(pointer:coarse),(max-width:850px){.midnight .keys{display:none}}
@@ -95,7 +104,7 @@ export function mountHUD(ui,blocks,rivals,pickups,cars){
 </div>
  <div class="vitals"><div class="hp">${icon('<path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z"/>')}<div class="life"><i></i></div><b></b></div>
  <div class="mission"><b></b><span>${target}<em></em></span></div></div>
- <div class="radar"><canvas width="320" height="320"></canvas><div class="speed auto"><b></b><i>KM/H</i></div></div>
+ <div class="radar"><canvas width="320" height="320"></canvas><div class="speed auto"><div><b></b><span><em></em><i>KM/H</i></span></div><div class="tach"><u></u></div></div></div>
  <div class="cross"><i></i></div><div class="note" hidden></div>
  <div class="stick">${icon('<path d="m11 2 1-1 1 1m9 9 1 1-1 1M11 22l1 1 1-1M2 11l-1 1 1 1"/>')}<i></i></div>
  <button class="offhand" aria-label="Fire left">${shoot}</button>
@@ -146,7 +155,8 @@ export function mountHUD(ui,blocks,rivals,pickups,cars){
   c.fillStyle='#ffcf6245';c.beginPath();c.moveTo(0,0);c.arc(0,0,17,-2.16,-.98);c.fill();
   c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2.4);c.lineTo(-4,4);c.closePath();c.fillStyle='#ffcf62';c.fill();c.stroke();c.restore();
  }
- let mode,life,progress,points,mph,damage,zoom;
+ const gear=get('.speed em'),tach=get('.tach'),needle=get('.tach u');
+ let mode,life,progress,points,mph,damage,zoom,lastGear,rev;
  return function update(car,p,yaw,available,end,aiming,health,free,wave,count,hit,notice){
   const driving=!!car;
   if(mode!==driving){
@@ -158,7 +168,10 @@ export function mountHUD(ui,blocks,rivals,pickups,cars){
   if(zoom!==aiming){zoom=aiming;scope.setAttribute('aria-pressed',String(zoom))}
   if(ride.hidden!==(!car&&!available))ride.hidden=!car&&!available;
   if(car){
-   const rate=Math.round(Math.abs(car.speed)*3.6);
+   const rate=Math.round(Math.abs(car.speed)*3.6),gearNo=car.speed<-.28?'R':1+(car.gear||0);
+   const level=Math.max(1,Math.round((car.rev||0)*10));
+   if(gearNo!==lastGear){lastGear=gearNo;gear.textContent=gearNo}
+   if(level!==rev){rev=level;needle.style.transform='scaleX('+level/10+')';tach.classList.toggle('high',level>=9)}
    if(rate!==mph){mph=rate;speed.textContent=rate}
   }
   if(life!==health){life=health;value.textContent=life;bar.style.transform='scaleX('+life/100+')';hp.classList.toggle('low',life<=30)}
