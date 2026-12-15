@@ -536,14 +536,27 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   const influence=loadDriverArmWeights(attrs.position.count);
   const joint=n=>actor.mesh.skeleton.bones.indexOf(actor.bones[n]);
   for(const side of [-1,1]){
-   const spine=joint('spine'),upper=joint('shoulder'+side),elbow=joint('elbow'+side),hand=joint('hand'+side);
+   const root=joint('root'),hip=joint('hip'+side),knee=joint('knee'+side),ankle=joint('ankle'+side),spine=joint('spine'),upper=joint('shoulder'+side),elbow=joint('elbow'+side),hand=joint('hand'+side);
    for(let i=0;i<attrs.position.count;i++){
     const y=attrs.position.getY(i),x=attrs.position.getX(i);
-    if(x*side<=0||y<=.20||y>.56)continue;
-    const a=influence[i]/65535;
+    if(x*side<=0||y<.05||y>.56)continue;
+    const a=y>.20?influence[i]/65535:0;
     if(a===0){
-     if(attrs.skinIndex.getY(i)===upper||attrs.skinIndex.getY(i)===elbow||attrs.skinIndex.getY(i)===hand){
-      attrs.skinIndex.setXYZW(i,spine,0,0,0);attrs.skinWeight.setXYZW(i,1,0,0,0);
+     // The hem and the thighs overlap in height. Only the narrow leg
+     // columns should follow the knees, even on a high step.
+     const smooth=T.MathUtils.smoothstep,z=attrs.position.getZ(i);
+     if(y<.13){
+      const calf=smooth(y,.052,.13);
+      attrs.skinIndex.setXYZW(i,ankle,knee,0,0);attrs.skinWeight.setXYZW(i,1-calf,calf,0,0);
+     }else if(y<.29){
+      const tube=(1-smooth(Math.abs(z+.01),.034,.076))*(1-smooth(Math.abs(x)-.1,.017,.061))*smooth(Math.abs(x),.012,.057);
+      const leg=(1-smooth(y,.246,.29))*(1-smooth(y,.195,.25)*(1-tube));
+      const thigh=smooth(y,.13,.25);
+      attrs.skinIndex.setXYZW(i,root,hip,knee,0);
+      attrs.skinWeight.setXYZW(i,1-leg,leg*thigh,leg*(1-thigh),0);
+     }else if(attrs.skinIndex.getY(i)===upper||attrs.skinIndex.getY(i)===elbow||attrs.skinIndex.getY(i)===hand){
+      const torso=smooth(y,.29,.44);
+      attrs.skinIndex.setXYZW(i,root,spine,0,0);attrs.skinWeight.setXYZW(i,1-torso,torso,0,0);
      }
      continue;
     }
@@ -872,13 +885,16 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  menu.onpointerdown=e=>{if(e.target===menu){e.stopPropagation();closeMenu()}};
  for(const btn of menu.querySelectorAll('[data-emote]'))press(btn,()=>perform(btn.dataset.emote));
  press($('.dismiss'),closeMenu);
+ const danceFoot=new V(),hipOrigin=new V(),sleevePivot=new V(),turnedPivot=new V();
  function animateHonk(dt){
   danceTime+=dt;
   const t=danceTime,spin=emote==='spin',wave=emote==='wave',shuffle=emote==='shuffle';
-  if(t>(spin?2.35:wave?2.9:10.5)){cancelDance();return false}
-  const f=T.MathUtils.smoothstep(t,.04,.41),beat=(t-.37)*tau*(shuffle?1.17:1),swing=Math.sin(beat),rock=Math.cos(beat);
+  const duration=spin?2.35:wave?2.9:10.5;
+  if(t>duration){cancelDance();return false}
+  const turn=T.MathUtils.smoothstep(t,.04,.41),f=turn*(1-T.MathUtils.smoothstep(t,duration-.27,duration));
+  const beat=(t-.37)*tau*(shuffle?1.17:1),swing=Math.sin(beat),rock=Math.cos(beat);
   const leap=spin?clamp((t-.63)/.93,0,1):0,jump=4*leap*(1-leap);
-  actor.reset();hero.rotation.y=danceYaw+pi*(1-f)+tau*T.MathUtils.smoothstep(leap,0,1);
+  actor.reset();hero.rotation.y=danceYaw+pi*(1-turn)+tau*T.MathUtils.smoothstep(leap,0,1);
   const body=actor.bones;
   const sway=wave?.022*swing:spin?0:.052*swing;
   const bend=spin?.065*Math.exp(-Math.pow((t-.58)*9,2))+.049*Math.exp(-Math.pow((t-1.6)*8,2)):wave?.013:.022+.034*rock*rock;
@@ -890,13 +906,21 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    const foot=side*swing,lift=spin?jump*.079:wave?0:.072*Math.max(0,-foot);
    const lateral=shuffle?.024*rock*side:.032*side*lift/.072;
    const forward=shuffle?-.105*side*rock:spin?side*.108*jump:wave?0:.047*rock*side;
-   actor.leg(side,new V(side*.1+lateral*f,.045+lift*f,.035+forward*f));
+   const thigh=body['hip'+side],shin=body['knee'+side],ankle=body['ankle'+side];
+   hipOrigin.copy(body.root.position).add(thigh.position);
+   danceFoot.set(side*.1+lateral*f,.045+lift*f,.035+forward*f);
+   // Keep the sole height and shorten the stride if the reach would stretch a leg.
+   const reach=shin.position.length()+ankle.position.length()-.0001;
+   const dx=danceFoot.x-hipOrigin.x,dz=danceFoot.z-hipOrigin.z,dy=danceFoot.y-hipOrigin.y;
+   const span=Math.sqrt(Math.max(0,reach*reach-dy*dy)),dist=Math.hypot(dx,dz);
+   if(dist>span){danceFoot.x=hipOrigin.x+dx*span/dist;danceFoot.z=hipOrigin.z+dz*span/dist}
+   actor.leg(side,danceFoot);
    const arm=body['shoulder'+side],elbow=body['elbow'+side],hand=body['hand'+side];
    let out,front,bent,twist;
    if(wave){
     const active=side===-1;
-    out=active?2.45+.25*Math.sin(beat*2):.14;front=active?-.32:0;
-    bent=active?-.22:-.16;twist=active?.29*Math.sin(beat*2):0;
+    out=active?2.18+.26*Math.sin(beat*2):.14;front=active?-.32:0;
+    bent=active?-.22:-.16;twist=active?.19*Math.sin(beat*2):0;
    }else if(spin){
     out=.23+jump*1.91;front=-.34;twist=0;bent=-.24;
    }else if(shuffle){
@@ -904,7 +928,13 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    }else{
     out=1.19+1.04*foot;front=-.28+.21*rock;twist=.23*rock;bent=-.34-.15*foot;
    }
-   arm.rotation.set(front*f,0,side*out*f,'ZXY');elbow.rotation.set(bent*f,0,side*twist*f);
+   const upper=Math.min(out,1.42);
+   arm.rotation.set(front*f,0,side*upper*f,'ZXY');
+   elbow.rotation.set(bent*f,0,side*(twist+out-upper)*f,'ZXY');
+   // Rotate high gestures around the sleeve seam, below the default shoulder.
+   sleevePivot.set(side*.024,-.055,0);
+   turnedPivot.copy(sleevePivot).applyQuaternion(arm.quaternion);
+   arm.position.add(sleevePivot).sub(turnedPivot);
    hand.rotation.z=side*twist*.64*f;
   }
   return true;
