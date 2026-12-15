@@ -1,3 +1,4 @@
+import {loadStreetActor,clipMotion} from './district-player.js?v=216';
 import {streetMotion} from './district-stride.js?v=215';
 import {eveningSky,streetLights,frameBudget,skyline,spray} from './district-evening.js?v=214';
 import {crewMotion} from './district-crew.js?v=211';
@@ -55,7 +56,11 @@ function warmCar(){
 }
 // Start the district requests in parallel with the island, once per visit.
 export function warmMidnight(){
- return Promise.allSettled([warmCar(),warmTopology(),warmArchitecture(),warmDistrict('crew').decode(),prefetchProps()]);
+ const player=loadStreetActor().catch(async error=>{
+  console.warn('Using built-in Honk',error);
+  await warmTopology();return null;
+ });
+ return Promise.allSettled([player,warmCar(),warmArchitecture(),warmDistrict('crew').decode(),prefetchProps()]);
 }
 export function mountLostSignal(viewer){
  const {cabinet,screen,portal,cracks,bounds}=makeCabinet(viewer.root);
@@ -84,9 +89,9 @@ export function mountLostSignal(viewer){
  async function prepare(assets,progress){
   const r=viewer.renderer,shadow=r.shadowMap.enabled,ratio=r.getPixelRatio();
   try{
-   await assets;
+   const [player]=await assets;
    createAudio();
-   district=nightDistrict(viewer,hud,tone,cancel,audio);
+   district=nightDistrict(viewer,hud,tone,cancel,audio,player.value);
    progress(.93,'Lighting the streets…');
    r.shadowMap.enabled=true;
    await district.prepare();
@@ -210,7 +215,7 @@ function warmDistrict(name){
 import {createOriginalHonkActor} from './original-honk-actors.js?v=180';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 
-function nightDistrict(viewer,hud,tone,leave,audio){
+function nightDistrict(viewer,hud,tone,leave,audio,rig=null){
  let engine,volume,filter,engineOn=false;
  if(audio){
   engine=audio.createOscillator();volume=audio.createGain();
@@ -615,10 +620,10 @@ function nightDistrict(viewer,hud,tone,leave,audio){
 
  }
  if(readyCar)fitAventador(readyCar);else warmCar().then(fitAventador).catch(console.warn);
- const actor=createOriginalHonkActor(viewer.originalHonk,{variant:'street',height:1.82,name:'HONK • Midnight driver'});
+ const actor=rig||createOriginalHonkActor(viewer.originalHonk,{variant:'street',height:1.82,name:'HONK • Midnight driver'});
  // Reuse Honk's surface weights for the lifted sleeves, on a separate rig.
  const armGeometry=actor.mesh.geometry,attrs=armGeometry.attributes;
- if(!armGeometry.userData.streetSleeves&&attrs.position.count===204147){
+ if(!rig&&!armGeometry.userData.streetSleeves&&attrs.position.count===204147){
   const influence=loadDriverArmWeights(attrs.position.count);
   const joint=n=>actor.mesh.skeleton.bones.indexOf(actor.bones[n]);
   for(const side of [-1,1]){
@@ -653,9 +658,9 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   }
   attrs.skinIndex.needsUpdate=attrs.skinWeight.needsUpdate=true;armGeometry.userData.streetSleeves=true;
  }
- installDriverVolumeSkin(actor.mesh);
+ if(!rig)installDriverVolumeSkin(actor.mesh);
  let reflected=null;
- if(coarseIndex&&attrs.position.count===204147&&armGeometry.index.count===1136520){
+ if(!rig&&coarseIndex&&attrs.position.count===204147&&armGeometry.index.count===1136520){
   reflected=new T.BufferGeometry();
   for(const [key,a] of Object.entries(attrs))reflected.setAttribute(key,a);
   reflected.setIndex(new T.BufferAttribute(coarseIndex,1));
@@ -686,7 +691,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  part(pistol,0,-.034,.07,.02,.014,.08,ink);
  bake(pistol);
  pistol.children[0].material.roughness=.35;
- const gait=streetMotion(actor,pistol);
+ const gait=rig?clipMotion(actor,pistol):streetMotion(actor,pistol);
  const tip=group(pistol,0,.092,.288);
  // Fixed light count avoids shader recompiles as short-lived effects appear.
  const light=new T.PointLight(0xffb25e,0,2.8);scene.add(light);
@@ -972,7 +977,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  const $=s=>ui.querySelector(s),stick=$('.stick'),stickKnob=$('.stick i'),cross=$('.cross'),ride=$('.ride'),fire=$('.blast');
  let queued=false,aiming=false,confirmHit=0;
  const velocity=new T.Vector2();
- let car=null,yaw=0,pitch=-.11,drag=null,fireDrag=null,finger=null,trigger=null,axisX=0,axisY=0,clock=0,cool=0,health=100,count=0,wave=0,gap=0,notice=0,hit=0,flare=0,end=false,free=false,grace=0,idle=0;
+ let car=null,yaw=0,pitch=-.11,drag=null,fireDrag=null,finger=null,trigger=null,axisX=0,axisY=0,sprint=0,clock=0,cool=0,health=100,count=0,wave=0,gap=0,notice=0,hit=0,flare=0,end=false,free=false,grace=0,idle=0;
  const keys=new Set(),focus=new V(),dest=new V(),target=new V(),mid=new V(),forward=new V();
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
  // Contacts use the same rectangles as walls, trimmed doorways and furniture.
@@ -1023,7 +1028,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   el.onpointerdown=e=>{if(e.button===0){e.stopPropagation();e.preventDefault();el.setPointerCapture(e.pointerId);run()}};
   el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();run()}};
  }
- function stop(){if(engineOn){engineOn=false;volume.gain.setTargetAtTime(0,audio.currentTime,.04)}traffic.mute();queued=aiming=false;velocity.set(0,0);keys.clear();finger=drag=fireDrag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
+ function stop(){if(engineOn){engineOn=false;volume.gain.setTargetAtTime(0,audio.currentTime,.04)}traffic.mute();queued=aiming=false;velocity.set(0,0);keys.clear();finger=drag=fireDrag=trigger=null;axisX=axisY=sprint=0;stickKnob.style.transform='none'}
  function reset(){
   idle=confirmHit=0;velocity.set(0,0);tip.visible=impact.visible=blasts.visible=false;
   light.intensity=lamp.intensity=0;camera.fov=65;camera.updateProjectionMatrix();
@@ -1119,7 +1124,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     yaw+=Math.atan2(Math.sin(follow-yaw),Math.cos(follow-yaw))*(1-Math.exp(-5.8*dt));
    }
   }else{
-   const speed=(aiming?1.35:keys.has('ShiftLeft')?4.1:2.22)*(y<0?.76:1);
+   const boost=keys.has('ShiftLeft')||keys.has('ShiftRight')?1:sprint;
+   const speed=(aiming?1.35:2.22+1.88*boost)*(y<0?.76:1);
    velocity.x=T.MathUtils.damp(velocity.x,x*speed,x?9:16,dt);
    velocity.y=T.MathUtils.damp(velocity.y,y*speed,y?9:16,dt);
    const dx=(velocity.x*Math.cos(yaw)-velocity.y*Math.sin(yaw))*dt;
@@ -1275,7 +1281,13 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    }
   }
  }
+ let sprintRing=false;
  function sync(){
+  const showSprint=!car&&!aiming&&sprint>.6;
+  if(showSprint!==sprintRing){
+   sprintRing=showSprint;
+   stickKnob.style.outline=showSprint?'2px solid var(--gold)':'';
+  }
   updateHUD(car,car?.pos||pos,yaw,!car&&!!nearest(),end,aiming,health,free,wave,count,hit,notice);
  }
  const events=new AbortController();
@@ -1347,6 +1359,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   if(e.pointerId!==finger)return;
   const r=stickRect,dx=e.clientX-r.x-r.width/2,dy=e.clientY-r.y-r.height/2;
   const m=Math.max(r.width*.32,Math.hypot(dx,dy));axisX=dx/m;axisY=-dy/m;
+  sprint=car||axisY<.1?0:T.MathUtils.smoothstep(Math.hypot(dx,dy)/r.width,.50,.71);
   stickKnob.style.transform='translate('+axisX*r.width*.3+'px,'+-axisY*r.height*.3+'px)';
  };
  fire.onpointerdown=e=>{
@@ -1358,7 +1371,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   trigger=e.pointerId;queued=true;e.currentTarget.setPointerCapture(trigger);
  };
  ui.onpointerup=ui.onpointercancel=ui.onlostpointercapture=e=>{
-  if(e.pointerId===finger){finger=null;axisX=axisY=0;stickKnob.style.transform='none'}
+  if(e.pointerId===finger){finger=null;axisX=axisY=sprint=0;stickKnob.style.transform='none'}
   if(e.pointerId===trigger){trigger=null;fireDrag=null}
   if(e.pointerId===drag?.id)drag=fireDrag;
 

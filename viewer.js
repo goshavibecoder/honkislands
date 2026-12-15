@@ -18,7 +18,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 import { mergeGeometries } from './vendor/BufferGeometryUtils.js';
-import {mountLostSignal,warmMidnight} from './lost-signal.js?v=215';
+import {mountLostSignal,warmMidnight} from './lost-signal.js?v=216';
 import {createArcadeTargets} from './arcade-links.js?v=8';
 import {WalkPhysics,createGalleryCollision,createFloorIndex} from './walk-physics.js?v=150';
 import {prepareMountainSnow} from './mountain-snow.js?v=138';
