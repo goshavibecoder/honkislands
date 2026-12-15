@@ -18,7 +18,7 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
  // static pass. Any changed transform or new geometry invalidates that copy.
  const states=new Map(),parked=new Set();
  function stable(root){
-  const state=states.get(root)||{values:[],frames:0};
+  const fresh=!states.has(root),state=states.get(root)||{values:[],frames:0};
   states.set(root,state);
   let j=0,changed=false;
   function compare(x){
@@ -32,16 +32,18 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
    compare(o.quaternion.x);compare(o.quaternion.y);compare(o.quaternion.z);compare(o.quaternion.w);
    compare(o.scale.x);compare(o.scale.y);compare(o.scale.z);
   });
-  state.frames=changed?0:state.frames+1;
+  state.frames=fresh?2:changed?0:state.frames+1;
   return root.visible&&state.frames>=2;
  }
- function prepare(cars,hero){
+ function prepare(cars){
   if(disabled||!gl.blitFramebuffer||r.shadowMap.type===T.VSMShadowMap)return;
   if(version!==revision()||source!==sun.shadow.map){
    invalidate();version=revision();source=sun.shadow.map;
   }
   if(!source||version<11)return;
-  for(const root of [hero,...cars.map(c=>c.g)]){
+  // Keep the animated actor in the dynamic pass. A new pose must not
+  // invalidate and rasterize the entire district again.
+  for(const {g:root} of cars){
    const fixed=stable(root);
    if(fixed!==parked.has(root)){
     invalidate();
@@ -99,6 +101,37 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
   }
   return boxes.get(o);
  }
+ // Index the static city once during loading. Each range follows nearby
+ // pieces in the existing index order. Glass offsets stay unchanged.
+ const clusters=new WeakMap(),vertex=new T.Vector3();
+ function indexCity(){
+  for(const o of city.children){
+   if(!o.isMesh)continue;
+   bounds(o);
+   const g=o.geometry,ix=g.index;
+   if(o.isInstancedMesh||!ix||ix.count<1800||!o.matrixWorld.equals(identity))continue;
+   const spans=[],p=g.attributes.position;
+   for(let start=0;start<ix.count;start+=576){
+    const count=Math.min(576,ix.count-start),box=new T.Box3();
+    for(let j=start;j<start+count;j++)box.expandByPoint(vertex.fromBufferAttribute(p,ix.getX(j)));
+    spans.push({box,start,count});
+   }
+   clusters.set(o,spans);
+  }
+ }
+ const identity=new T.Matrix4();
+ function nearest(o,ray){
+  const spans=clusters.get(o);
+  if(!spans)return ray.intersectObject(o,false)[0];
+  const g=o.geometry,{start,count}=g.drawRange,hits=[];
+  try{
+   for(const span of spans)if(ray.ray.intersectsBox(span.box)){
+    g.setDrawRange(span.start,span.count);
+    o.raycast(ray,hits);
+   }
+  }finally{g.setDrawRange(start,count)}
+  return hits.reduce((a,b)=>!a||b.distance<a.distance?b:a,null);
+ }
  // Visit intersected batches from front to back. Stop when the next box
  // starts farther away than the nearest already confirmed triangle.
  const point=new T.Vector3();
@@ -115,7 +148,7 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
   let hit;
   for(const {o,d} of list){
    if(hit&&d>hit.distance)break;
-   const h=ray.intersectObject(o,false)[0];
+   const h=nearest(o,ray);
    if(h&&(!hit||h.distance<hit.distance))hit=h;
   }
   return hit;
@@ -128,5 +161,5 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
   restore();invalidate();saved?.dispose();stop.removeFromParent();
   stop.geometry.dispose();stop.material.dispose();
  }
- return {prepare,cull,restore,dispose,firstSurface,get valid(){return valid}};
+ return {prepare,cull,restore,dispose,indexCity,firstSurface,get valid(){return valid}};
 }

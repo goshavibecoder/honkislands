@@ -22,6 +22,7 @@ function prepareImage(path){
 }
 export async function warmArchitecture(){
  const batch=staged=new Map();
+ prepareImage('./assets/foliage-206.webp');
  const rows=Object.values(surfaces);
  for(let i=0;i<rows.length;i++){
   if(i%2===0)await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -30,12 +31,13 @@ export async function warmArchitecture(){
   prepareImage(url(id));
   if(normal)prepareImage(url(id,true));
  }
+ await Promise.allSettled([...batch.values()].map(img=>img.decode()));
 }
 
 export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  staged??=new Map();
  const props=streetProps(city);
- const pi=Math.PI,tau=2*pi,materials={},loader=new T.TextureLoader();
+ const pi=Math.PI,tau=2*pi,materials={};
  let seed=28263;
  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
  function texture(id,normal=false){
@@ -56,7 +58,9 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  materials.glass.forceSinglePass=true;
  materials.light=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
  let leafReady=false;
- const leafMap=loader.load('./assets/foliage-206.webp',()=>{leafReady=true});
+ const leaves=prepareImage('./assets/foliage-206.webp'),leafMap=new T.Texture();
+ function leavesLoaded(){leafMap.image=leaves;leafMap.needsUpdate=true;leafReady=true}
+ if(leaves.naturalWidth)leavesLoaded();else leaves.addEventListener('load',leavesLoaded,{once:true});
  leafMap.colorSpace=T.SRGBColorSpace;leafMap.anisotropy=4;
  materials.leaf=new T.MeshStandardMaterial({map:leafMap,side:T.DoubleSide,alphaTest:.37,
   vertexColors:true,roughness:.83,envMapIntensity:.44});
@@ -633,11 +637,10 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
   props.preview(key,city.children.slice(offset));
  }
  previews.clear();
- props.start();
+ const furniture=props.start();
  city.updateMatrixWorld(true);
  city.traverse(o=>{o.matrixAutoUpdate=false});
- const sm=renderer.shadowMap,previous=sm.enabled;
- sm.enabled=true;sun.castShadow=true;
+ sun.castShadow=true;
  sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true;
  const resolution=renderer.capabilities.maxTextureSize>=4096&&devicePixelRatio<=1.5?4096:2048;
  sun.shadow.mapSize.set(resolution,resolution);
@@ -646,11 +649,12 @@ export function buildDistrict({city,renderer,sun,solid,blocks,paint,pool}){
  sun.shadow.bias=-.00012;sun.shadow.normalBias=.032;sun.shadow.radius=1.6;
  const release=()=>{
   props.dispose();
-  sm.enabled=previous;sun.shadow.dispose();
+  sun.shadow.dispose();
   for(const m of new Set([...Object.values(materials),...Object.values(finishMats)])){
    m.map?.dispose();m.normalMap?.dispose();m.dispose();
   }
  };
+ release.ready=furniture;
  release.revision=()=>props.revision*2+Number(leafReady);
  return release;
 }

@@ -58,7 +58,7 @@ export function windowEffects(scene,audio,floorY){
  mesh.frustumCulled=false;mesh.visible=false;mesh.renderOrder=4;mesh.raycast=()=>{};
  scene.add(mesh);
  const q=new T.Quaternion(),euler=new T.Euler(),normal=new T.Vector3(),eye=new T.Vector3();
- let sound,dirty=false;
+ let sound=audio?chime(audio):null,dirty=false;
  function smash(hit,dir){
   const g=hit?.object.geometry,idx=Math.floor(hit?.faceIndex/2),p=g?.userData.panes?.[idx];
   if(!p||broken.has(p))return false;
@@ -86,7 +86,7 @@ export function windowEffects(scene,audio,floorY){
   if(events.length>=7)events.shift();
   events.push({pieces,age:0});dirty=true;
   if(audio){
-   sound??=chime(audio);
+
    const src=audio.createBufferSource();src.buffer=sound;src.playbackRate.value=.89+rand()*.25;
    src.connect(audio.destination);src.onended=()=>src.disconnect();src.start();
   }
@@ -147,5 +147,9 @@ export function windowEffects(scene,audio,floorY){
   for(const {g,idx,saved} of broken.values()){g.index.array.set(saved,idx*6);g.index.needsUpdate=true}
   broken.clear();events.length=0;mesh.visible=false;
  }
- return {smash,update,reset,broken,events};
+ function warmBuffers(warm){
+  // Three can upload the full dynamic buffers with one degenerate triangle.
+  mesh.visible=warm;geo.setDrawRange(0,warm?3:0);
+ }
+ return {smash,update,reset,broken,events,warmBuffers};
 }

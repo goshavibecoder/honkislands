@@ -1,10 +1,10 @@
-import {windowEffects} from './district-glass.js?v=207';
-import {districtPasses} from './district-render.js?v=207';
+import {windowEffects} from './district-glass.js?v=208';
+import {districtPasses} from './district-render.js?v=208';
 import {prefetchProps} from './district-props.js?v=206';
 import {buildTraffic} from './district-motion.js?v=206';
 import {loadDriverArmWeights} from './original-honk-driver-weights.js?v=180';
 import {installDriverVolumeSkin} from './driver-volume-skin.js?v=180';
-import {buildDistrict,warmArchitecture,releaseArchitectureImages} from './district-architecture.js?v=207';
+import {buildDistrict,warmArchitecture,releaseArchitectureImages} from './district-architecture.js?v=208';
 import * as THREE from 'three';
 import {makeCabinet} from './lost-signal-scene.js?v=202';
 
@@ -25,6 +25,10 @@ function warmCar(){
   if(!r.ok)throw Error('Car mesh unavailable');return r.arrayBuffer();
  }).then(data=>readyCar=data).catch(e=>{console.warn(e);carAsset=null;return null});
 }
+// Start the district requests in parallel with the island, once per visit.
+export function warmMidnight(){
+ return Promise.allSettled([warmCar(),warmArchitecture(),warmDistrict('crew').decode(),prefetchProps()]);
+}
 export function mountLostSignal(viewer){
  const {cabinet,screen,portal,cracks,bounds}=makeCabinet(viewer.root);
  const host=document.getElementById('world'),hud=document.createElement('section');
@@ -42,6 +46,29 @@ export function mountLostSignal(viewer){
  const approach=center.clone().addScaledVector(front,.95);
  const facing=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),cabinet.rotation.y);
  let district,saved,audio,phase='',age;
+ function createAudio(){
+  if(audio)return;
+  try{
+   const Audio=window.AudioContext||window.webkitAudioContext;
+   if(Audio){audio=new Audio();void audio.suspend().catch(()=>{})}
+  }catch{}
+ }
+ async function prepare(assets,progress){
+  const r=viewer.renderer,shadow=r.shadowMap.enabled,ratio=r.getPixelRatio();
+  try{
+   await assets;
+   createAudio();
+   district=nightDistrict(viewer,hud,tone,cancel,audio);
+   progress(.93,'Lighting the streets…');
+   r.shadowMap.enabled=true;
+   await district.prepare();
+  }catch(error){
+   console.warn('District warmup incomplete',error);
+  }finally{
+   r.shadowMap.enabled=shadow;r.shadowMap.needsUpdate=true;
+   if(r.getPixelRatio()!==ratio)r.setPixelRatio(ratio);
+  }
+ }
  function tone(a,b,duration,delay=0,pan=0){
   if(!audio)return;
   const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+delay;
@@ -73,46 +100,45 @@ export function mountLostSignal(viewer){
  }
  function keydown(e){
   if(!phase||!viewer.active||e.altKey||e.ctrlKey||e.metaKey)return;
-  if(district)district.key(e);
+  if(phase==='district')district.key(e);
   else if(e.code==='Escape'){cancel();e.preventDefault();e.stopImmediatePropagation()}
  }
  window.addEventListener('keydown',keydown,true);
  function begin(){
   if(phase||!viewer.active||viewer.mode!=='walk'||viewer.desktopControls?.menuOpen)return;
 
-  warmCar();warmArchitecture();warmDistrict('crew');prefetchProps();
+  createAudio();if(audio)void audio.resume().catch(()=>{});
   viewer.desktopControls?.reset();
   saved={position:player.clone(),rotation:camera.quaternion.clone(),fov:camera.fov,
    yaw:viewer.yaw,pitch:viewer.pitch,muted:carol.muted};
   saved.ratio=viewer.renderer.getPixelRatio();
   carol.muted=true;
-  try{
-   const Audio=window.AudioContext||window.webkitAudioContext;
-   if(Audio){audio=new Audio();void audio.resume().catch(()=>{})}
-  }catch{}
+  saved.shadow=viewer.renderer.shadowMap.enabled;
   tone(53,1260,1.7);tone(309,47,.42,1.48);
   shade.style.opacity='0';
   setPhase('pull');
  }
  function cancel(){
   if(!phase)return;
-  district?.dispose();district=null;releaseArchitectureImages();
+  district?.pause();
+  viewer.renderer.shadowMap.enabled=saved.shadow;
+  viewer.renderer.shadowMap.needsUpdate=true;
   setPhase('');
   player.copy(saved.position);camera.quaternion.copy(saved.rotation);
   camera.fov=saved.fov;camera.updateProjectionMatrix();
   viewer.motion.reset(saved.yaw,saved.pitch);
-  viewer.renderer.setPixelRatio(saved.ratio);
+  if(viewer.renderer.getPixelRatio()!==saved.ratio)viewer.renderer.setPixelRatio(saved.ratio);
   viewer.resize();
   carol.muted=saved.muted;
   portal.uniforms.time.value=-1;cracks.visible=true;
-  if(audio){void audio.close().catch(()=>{});audio=null}
+  if(audio)void audio.suspend().catch(()=>{});
   saved=null;
  }
  function render(dt){
   if(!phase)return false;
   viewer.desktopControls?.update(dt);
   if(viewer.desktopControls?.menuOpen){district?.stop();return true}
-  if(district){district.draw(dt);return true}
+  if(phase==='district'){district.draw(dt);return true}
   age+=dt;
   if(phase==='pull'){
    const align=ease(age/.76),pull=Math.min(1,Math.max(0,(age-.76)/.98))**2;
@@ -124,15 +150,21 @@ export function mountLostSignal(viewer){
    viewer.renderer.render(viewer.scene,camera);
    if(age>=1.88){
     setPhase('district');
-    try{district=nightDistrict(viewer,hud,tone,cancel,audio);district.draw(0)}
+    try{
+     viewer.renderer.shadowMap.enabled=true;
+     district??=nightDistrict(viewer,hud,tone,cancel,audio);
+     district.start();district.draw(0);
+    }
     catch(error){console.error(error);cancel()}
    }
   }
   return true;
  }
- return {bounds,pick,begin,cancel,render,get active(){return !!phase},
+ return {bounds,pick,begin,cancel,render,prepare,get active(){return !!phase},
   get cinematic(){return !!phase},
-  dispose(){cancel();window.removeEventListener('keydown',keydown,true);hud.remove();disposeMeshes(cabinet)}
+  dispose(){cancel();district?.dispose();district=null;releaseArchitectureImages();
+   if(audio){void audio.close().catch(()=>{});audio=null}
+   window.removeEventListener('keydown',keydown,true);hud.remove();disposeMeshes(cabinet)}
  };
 }
 
@@ -299,11 +331,11 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  asphaltShade.rotation.x=-pi/2;asphaltShade.receiveShadow=true;asphaltShade.renderOrder=-2;asphaltShade.layers.set(1);
  // Capture the street once for the bodywork, without the player's car in its own reflection.
  let streetProbe=null,probeTried=false;
- function paintReflections(r){
-  if(probeTried||!cars.every(c=>c.model)||clock<.18)return;
+ function paintReflections(r,warming=false){
+  if(probeTried||!cars.every(c=>c.model)||(!warming&&clock<.18))return;
   let waiting=false;
   city.traverse(o=>{if(o.material?.map&&!o.material.map.image)waiting=true});
-  if(waiting&&clock<3)return;
+  if(waiting&&!warming&&clock<3)return;
   probeTried=true;
   const cube=new T.WebGLCubeRenderTarget(128,{type:r.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType});
   const eye=new T.CubeCamera(.1,185,cube);eye.position.set(0,1.28,17);
@@ -348,7 +380,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   const skip=Math.floor(h*bottom);
   mirror.scissorTest=true;mirror.scissor.set(0,skip,w,h-skip);
   eye.layers.set(0);
-  passes.prepare(cars,hero);passes.cull(eye,true);
+  passes.prepare(cars);passes.cull(eye,true);
   ground.visible=false;sky.position.copy(eye.position);
   try{r.setRenderTarget(mirror);r.render(scene,eye)}
   finally{passes.restore();r.setRenderTarget(prev);ground.visible=true;sky.position.copy(camera.position)}
@@ -543,7 +575,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  bake(pistol);
  pistol.children[0].material.roughness=.35;
  const tip=group(pistol,0,.092,.288);
- const light=new T.PointLight(0xffb25e,0,2.8);tip.add(light);
+ // Fixed light count avoids shader recompiles as short-lived effects appear.
+ const light=new T.PointLight(0xffb25e,0,2.8);scene.add(light);
  const pulse=new T.Sprite(new T.SpriteMaterial({map:shade,color:0xff9a38,blending:T.AdditiveBlending,depthWrite:false}));
  tip.add(pulse);pulse.scale.setScalar(.61);
  const flame=mesh(tip,new T.IcosahedronGeometry(.068),flat(0xffedbc),0,0,.076);
@@ -666,7 +699,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   }
  });
  const blasts=group(scene),lamp=new T.PointLight(0xff8a30,0,17,1.5);
- blasts.add(lamp);
+ scene.add(lamp);
  const soot=pool(blasts,6,6,0x090622,.87,.034);
  let ageFX=10;
  const pieces=[];
@@ -709,7 +742,9 @@ function nightDistrict(viewer,hud,tone,leave,audio){
     else{c.g.visible=true;c.dents=0}
    }
   }
+  if(!blasts.visible)lamp.intensity=0;
   if(blasts.visible){
+   lamp.position.copy(blasts.position);
    const t=ageFX;
    lamp.intensity=105*Math.exp(-t*5)+15*Math.exp(-t*2)*(1+Math.sin(35*t));
    soot.material.opacity=.84*clamp(5-t,0,1);
@@ -761,8 +796,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  }
  const ui=document.createElement('div');ui.className='midnight';
  ui.innerHTML=`<style>
- .signal-hud:has(.midnight){background:none}
- .signal-hud:has(.midnight)>:not(.midnight){display:none!important}
+ .signal-hud:has(.midnight:not([hidden])){background:none}
+ .signal-hud:has(.midnight:not([hidden]))>:not(.midnight){display:none!important}
  .midnight{position:absolute;inset:0;touch-action:none;user-select:none;color:white;font:800 12px system-ui;--x:max(15px,env(safe-area-inset-right));--y:max(15px,env(safe-area-inset-bottom));background:radial-gradient(ellipse,transparent 49%,#07052350)}
  .signal-hud .midnight button{font:800 12px system-ui;padding:8px 12px;background:#130f29df;border:1px solid #fffa;color:white;min-height:43px;border-radius:12px;touch-action:none}
  .midnight button:active{scale:.93}
@@ -821,7 +856,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  <div class="stick"><i></i></div><button class="ride">Drive</button><button class="scope" aria-pressed="false">Aim</button><button class="blast">Fire</button>
  <div class="keys">WASD · Move / drive　 Drag · Look　 E · Car　 Q · Aim　 Space · Fire　 B · Emotes</div>
  <div class="note"></div><div class="result" hidden><strong></strong><button class="again">Replay</button><button class="free">Free ride</button><a class="credits" rel="noopener" target="_blank" href="./aventador-credits.txt">Aventador · BlackCube · CC BY 4.0</a></div>`;
- hud.append(ui);
+ ui.hidden=true;hud.append(ui);
  const $=s=>ui.querySelector(s),radar=$('canvas').getContext('2d'),stick=$('.stick'),stickKnob=$('.stick i'),cross=$('.cross'),ride=$('.ride'),fire=$('.blast');
  let stride=0,queued=false,raised=0,aiming=false,confirmHit=0;
  const velocity=new T.Vector2(),palm=new V(),wrist=new T.Quaternion(),bend=new V(-.42,-1,.05);
@@ -930,6 +965,8 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  }
  function stop(){traffic.mute();cancelDance();queued=aiming=false;velocity.set(0,0);keys.clear();finger=drag=trigger=null;axisX=axisY=0;stickKnob.style.transform='none'}
  function reset(){
+  idle=confirmHit=0;velocity.set(0,0);tip.visible=impact.visible=blasts.visible=false;
+  light.intensity=lamp.intensity=0;camera.fov=65;camera.updateProjectionMatrix();
   glazing.reset();traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=flare=0;health=100;end=free=false;
   cars.forEach((c,i)=>{const [x,z,a]=parking[i];c.dents=c.repair=0;c.g.visible=true;c.pos.set(x,0,z);c.g.rotation.y=a;c.speed=0;c.body.rotation.z=0});
   shots.forEach(s=>s.orb.visible=false);$('.result').hidden=true;waveStart();say('Clear the streets  /  3 waves',2.1);
@@ -1166,6 +1203,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
   }
   confirmHit-=dt;cross.classList.toggle('confirmed',confirmHit>0);
   tip.visible=flare>0&&!car;
+  if(tip.visible)tip.getWorldPosition(light.position);
   light.intensity=tip.visible?2.9:0;
   impact.visible=cool>.16&&!car;
   impact.scale.setScalar(Math.max(0,(.26-cool)*3.8));
@@ -1270,6 +1308,60 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  $('.again').onclick=reset;$('.free').onclick=()=>{free=true;end=false;$('.result').hidden=true;health=100;shots.forEach(s=>s.orb.visible=false)};
  reset();
  return {key,stop,
+  async prepare(){
+   await releaseDistrict.ready;
+   const r=viewer.renderer;
+   camera.aspect=viewer.camera.aspect;camera.updateProjectionMatrix();
+   move(0);cameraPose(0);effects(0);
+   // Warm the actual screen and mirror pipelines under the island loader.
+   // These passes do not advance the round or dispatch gameplay input.
+   paintReflections(r,true);
+   passes.indexCity();
+   // A render target uses a different colour space than the screen, so
+   // prepare both variants, including materials whose meshes start hidden.
+   const previous=r.getRenderTarget(),pending=sun.shadow.needsUpdate;
+   const savedFlags=[],ranges=new Map();
+   try{
+    // The mirror is still 1x1. Submit a triangle per mesh to bind the full
+    // buffers, even for objects behind the camera or initially hidden.
+    r.setRenderTarget(mirror);
+    await r.compileAsync(scene,eye);
+    sun.shadow.needsUpdate=false;
+    scene.traverse(o=>{
+     if(o===ground){savedFlags.push([o,o.visible,o.frustumCulled]);o.visible=false;return}
+     if(!o.visible||o.frustumCulled){
+      savedFlags.push([o,o.visible,o.frustumCulled]);o.visible=true;o.frustumCulled=false;
+     }
+     const g=o.geometry;
+     if(o.isMesh&&!ranges.has(g)){
+      ranges.set(g,{...g.drawRange});g.setDrawRange(0,Math.min(3,g.drawRange.count));
+     }
+    });
+    r.render(scene,camera);
+   }finally{
+    for(const [o,visible,culled] of savedFlags){o.visible=visible;o.frustumCulled=culled}
+    for(const [g,range] of ranges)g.setDrawRange(range.start,range.count);
+    sun.shadow.needsUpdate=pending;r.setRenderTarget(previous);
+   }
+   await r.compileAsync(scene,camera);
+   const textures=new Set();
+   scene.traverse(o=>{
+    for(const map of [o.material?.map,o.material?.normalMap])if(map?.image&&!map.isRenderTargetTexture)textures.add(map);
+   });
+   let i=0;
+   for(const map of textures){
+    r.initTexture(map);
+    if(++i%8===0)await new Promise(resolve=>requestAnimationFrame(resolve));
+   }
+   tip.visible=impact.visible=true;impact.position.copy(pos);impact.position.y+=1.4;
+   glazing.warmBuffers(true);
+   try{renderDistrict()}finally{tip.visible=impact.visible=false;glazing.warmBuffers(false)}
+  },
+  start(){clock=0;reset();ui.hidden=false},
+  pause(){
+   stop();ui.hidden=true;
+   if(volume){volume.gain.cancelScheduledValues(audio.currentTime);volume.gain.value=0}
+  },
   draw(dt){
    if(camera.aspect!==viewer.camera.aspect){camera.aspect=viewer.camera.aspect;camera.updateProjectionMatrix()}
    clock+=dt;idle+=dt;notice-=dt;
