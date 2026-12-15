@@ -94,10 +94,8 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
   fx.add(o);o.visible=false;
   return {o,dust,bright,v:new T.Vector3(),life:0};
  });
- function knock(speed,soft=false){
-  if(!audio||soundTimer>0)return;
-  soundTimer=.095;
-  const rate=audio.sampleRate,buf=audio.createBuffer(2,Math.floor(.77*rate),rate),power=clamp(speed/14,.14,.92);
+ function impactSound(soft){
+  const rate=audio.sampleRate,buf=audio.createBuffer(2,Math.floor(.77*rate),rate);
   for(let k=0;k<2;k++){
    const a=buf.getChannelData(k);
    let low=0,mid=0;
@@ -106,11 +104,19 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
     low+=(n-low)*.035;mid+=(n-mid)*.25;
     const thump=.66*sin(6.283*(44*t+1.7*(1-exp(-39*t))))*exp(-15*t)+low*2.6*exp(-9*t);
     const crunch=.89*mid*exp(-8*t)+.28*n*exp(-36*t)+.2*mid*exp(-25*abs(t-.19))+.055*sin(4830*t)*exp(-8*t);
-    a[j]=power*Math.tanh(thump+(soft?.12:1)*crunch);
+    a[j]=Math.tanh(thump+(soft?.12:1)*crunch);
    }
   }
-  const source=audio.createBufferSource();source.buffer=buf;source.connect(audio.destination);
-  source.onended=()=>source.disconnect();source.start();
+  return buf;
+ }
+ const impacts=audio?[impactSound(false),impactSound(true)]:null;
+ function knock(speed,soft=false){
+  if(!audio||soundTimer>0)return;
+  soundTimer=.095;
+  const source=audio.createBufferSource(),gain=audio.createGain();
+  source.buffer=impacts[soft?1:0];gain.gain.value=clamp(speed/14,.14,.92);
+  source.connect(gain);gain.connect(audio.destination);
+  source.onended=()=>{source.disconnect();gain.disconnect()};source.start();
  }
  function dent(c,x,z,nx,nz,speed){
   const cs=cos(c.g.rotation.y),sn=sin(c.g.rotation.y);
