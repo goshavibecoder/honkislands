@@ -1,3 +1,4 @@
+import {streetMotion} from './district-stride.js?v=215';
 import {eveningSky,streetLights,frameBudget,skyline,spray} from './district-evening.js?v=214';
 import {crewMotion} from './district-crew.js?v=211';
 import {mountHUD,cameraSettings} from './district-hud.js?v=214';
@@ -645,7 +646,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
      }
      continue;
     }
-    const up=T.MathUtils.smoothstep(y,.374,.448),palm=1-T.MathUtils.smoothstep(y,.332,.381);
+    const up=T.MathUtils.smoothstep(y,.37,.438),palm=1-T.MathUtils.smoothstep(y,.319,.351);
     attrs.skinIndex.setXYZW(i,spine,upper,elbow,hand);
     attrs.skinWeight.setXYZW(i,1-a,a*up,a*Math.max(0,1-up-palm),a*palm);
    }
@@ -685,6 +686,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  part(pistol,0,-.034,.07,.02,.014,.08,ink);
  bake(pistol);
  pistol.children[0].material.roughness=.35;
+ const gait=streetMotion(actor,pistol);
  const tip=group(pistol,0,.092,.288);
  // Fixed light count avoids shader recompiles as short-lived effects appear.
  const light=new T.PointLight(0xffb25e,0,2.8);scene.add(light);
@@ -968,10 +970,9 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  });
  ui.hidden=true;hud.append(ui);
  const $=s=>ui.querySelector(s),stick=$('.stick'),stickKnob=$('.stick i'),cross=$('.cross'),ride=$('.ride'),fire=$('.blast');
- let stride=0,queued=false,raised=0,aiming=false,confirmHit=0;
- const footTarget=new V(),wristPose=new T.Euler();
- const velocity=new T.Vector2(),palm=new V(),wrist=new T.Quaternion(),bend=new V(-.42,-1,.05);
- let car=null,yaw=0,pitch=-.11,drag=null,fireDrag=null,finger=null,trigger=null,axisX=0,axisY=0,clock=0,step=0,cool=0,health=100,count=0,wave=0,gap=0,notice=0,hit=0,flare=0,end=false,free=false,grace=0,idle=0;
+ let queued=false,aiming=false,confirmHit=0;
+ const velocity=new T.Vector2();
+ let car=null,yaw=0,pitch=-.11,drag=null,fireDrag=null,finger=null,trigger=null,axisX=0,axisY=0,clock=0,cool=0,health=100,count=0,wave=0,gap=0,notice=0,hit=0,flare=0,end=false,free=false,grace=0,idle=0;
  const keys=new Set(),focus=new V(),dest=new V(),target=new V(),mid=new V(),forward=new V();
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
  // Contacts use the same rectangles as walls, trimmed doorways and furniture.
@@ -1026,7 +1027,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
  function reset(){
   idle=confirmHit=0;velocity.set(0,0);tip.visible=impact.visible=blasts.visible=false;
   light.intensity=lamp.intensity=0;camera.fov=65;camera.updateProjectionMatrix();
-  reflectedAt=-Infinity;staticRange=-1;tyreSpray(0);glazing.reset();traffic.reset();stop();step=stride=raised=0;for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=cool=0;flare=-1;health=100;end=free=false;
+  reflectedAt=-Infinity;staticRange=-1;tyreSpray(0);glazing.reset();traffic.reset();stop();gait.reset();for(const item of pickups)item.t=0;car=null;hero.visible=true;pos.set(0,0,23);yaw=0;pitch=-.11;ageFX=10;wave=count=gap=hit=0;cool=-1;flare=-1;health=100;end=free=false;
   cars.forEach((c,i)=>{const [x,z,a]=parking[i];c.dents=c.repair=0;c.g.visible=true;c.pos.set(x,0,z);c.g.rotation.y=a;c.speed=0;c.body.rotation.z=0});
   shots.forEach(s=>s.orb.visible=false);$('.result').hidden=true;waveStart();say('Midnight Run',1.8);
  }
@@ -1048,7 +1049,7 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    for(const [u,v] of [[-1.68,0],[1.68,0],[0,3.06],[0,-3.06]]){
     const x=car.pos.x+u*Math.cos(a)+v*Math.sin(a),z=car.pos.z-u*Math.sin(a)+v*Math.cos(a);
     if(occupied(x,z,.4))continue;
-    pos.set(x,floorY(x,z),z);hero.visible=true;car.velocity.set(0,0);car.speed=car.spin=0;car.body.rotation.z=0;car=null;pitch=-.11;tone(115,62,.12);break;
+    pos.set(x,floorY(x,z),z);hero.visible=true;car.velocity.set(0,0);car.speed=car.spin=0;car.body.rotation.z=0;car=null;gait.reset();cool=-1;pitch=-.11;tone(115,62,.12);break;
    }
    if(car)say('No room to exit');
   }
@@ -1127,36 +1128,11 @@ function nightDistrict(viewer,hud,tone,leave,audio){
    if(!occupied(px+dx,pz,.4))pos.x+=dx;
    if(!occupied(pos.x,pz+dz,.4))pos.z+=dz;
    pos.y=floorY(pos.x,pos.z);
-   const travel=Math.hypot(pos.x-px,pos.z-pz);
-   stride=T.MathUtils.damp(stride,clamp(travel/Math.max(dt,.001)/.95,0,1),14,dt);
-   const run=clamp((velocity.length()-1.5)/1.75,0,1);
-   const cycle=1.24+.53*run;
-   step=(step+travel/cycle)%1;
    hero.rotation.y=yaw+pi;
-   actor.reset();
-   const sway=Math.sin(step*tau)*stride;
-   actor.bones.spine.rotation.y=sway*.058;
-   actor.bones.spine.rotation.x=.04*stride+.085*run;
-   actor.bones.root.position.x+=sway*.012;
-   actor.bones.root.position.y-=stride*(.015+.027*Math.cos(step*tau)**2);
-   const norm=Math.max(.01,velocity.length());
-   for(const side of [-1,1]){
-    const t=(step+(side>0?.5:0))%1;
-    const lift=t<.5?0:Math.sin((t-.5)*tau);
-    const reach=(t<.5?.25-t:.5*T.MathUtils.smoothstep(t,.5,1)-.25)*cycle*stride/actor.height;
-    actor.leg(side,footTarget.set(side*.10-velocity.x/norm*reach*.66,.045+(.052+.036*run)*lift*stride,.035+velocity.y/norm*reach));
-   }
-   actor.bones['shoulder1'].rotation.x=.15+.31*stride*Math.cos(tau*step);
-   actor.bones['elbow1'].rotation.x=-.24;
-   const kick=T.MathUtils.smoothstep(flare,-.085,.052);
-   raised=aiming||trigger!==null||queued||keys.has('Space')?1:T.MathUtils.damp(raised,cool>-.85?1:0,9,dt);
-   pistol.rotation.set(-pitch-.21*kick+.035*sway+.68*(1-raised),.085,.065*(1-raised),'YXZ');
-   palm.set(-.308+.007*sway,.393+.107*raised+.09*pitch+.019*kick,.205+.038*raised-.026*kick+.012*sway);
-   wrist.setFromEuler(wristPose.set(-1.12+.26*(1-raised)-.46*pitch,.085,-.12));
-   actor.arm(-1,palm,bend,wrist);
-   pistol.position.copy(palm).multiplyScalar(actor.height);
-   pistol.position.y-=.036;
-   pistol.position.z-=.027;
+   const inv=dt>0?1/dt:0,walkX=(pos.x-px)*inv,walkZ=(pos.z-pz)*inv;
+   const ready=aiming||trigger!==null||queued||keys.has('Space')||cool>-.85;
+   gait.update(dt,walkX*Math.cos(yaw)-walkZ*Math.sin(yaw),-walkX*Math.sin(yaw)-walkZ*Math.cos(yaw),
+    ready,T.MathUtils.smoothstep(flare,-.085,.052),pitch,clock);
   }
  }
  function kill(e,source=car?.pos||pos){
