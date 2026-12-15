@@ -1,6 +1,6 @@
 const icon=(body,cls='')=>`<svg aria-hidden="true" class="${cls}" viewBox="0 0 24 24">${body}</svg>`;
 const target=icon('<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r=".8"/>');
-const shoot=icon('<path d="M5 10V5h5m4 0h5v5m0 4v5h-5m-4 0H5v-5"/><circle cx="12" cy="12" r="3" fill="currentColor"/>','foot');
+const shoot=icon('<path d="M3 9V5h4m10 0h4v4m0 6v4h-4M7 19H3v-4"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>','foot');
 const brake=icon('<circle cx="12" cy="12" r="7"/><path d="M4 5a11 11 0 0 0 0 14M20 5a11 11 0 0 1 0 14M12 8v5m0 3h.01"/>','auto');
 const enter=icon('<path d="M3 17v-5l2-2 2-5h10l2 5 2 2v5H3Zm2-7h14M3 10H2m19 0h1M6 14h2m8 0h2M5 17v2m14-2v2"/>','foot');
 const exit=icon('<path d="M12 4H4v16h8m-2-8h12m-5-5 5 5-5 5"/>','auto');
@@ -11,7 +11,7 @@ const css=`
 .midnight *{box-sizing:border-box}
 .midnight svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
 .signal-hud .midnight button,.midnight .stick{display:flex;align-items:center;justify-content:center;padding:0;border-radius:50%;border:1px solid #ffffff61;background:var(--base);color:white;box-shadow:0 2px 10px #0003,inset 0 1px #fff1;touch-action:none;font:inherit;min-width:44px;min-height:44px;-webkit-tap-highlight-color:transparent}
-.signal-hud .midnight button:active,.signal-hud .midnight button[aria-pressed=true],.signal-hud .midnight .dancing{background:var(--gold);color:#11161c;scale:.95}
+.signal-hud .midnight button:active,.signal-hud .midnight button[aria-pressed=true]{background:var(--gold);color:#11161c;scale:.95}
 .midnight .topline,.midnight .vitals{position:absolute;left:var(--l);top:var(--t);display:flex;align-items:center;gap:8px}
 .signal-hud .midnight .out{border-radius:23px;padding:0 14px 0 10px;gap:4px;font-size:13px}
 .midnight .out svg{width:18px}
@@ -55,20 +55,27 @@ const css=`
 .midnight .note:before,.midnight .note:after{content:'';width:28px;height:2px;background:var(--gold);box-shadow:0 1px 6px #0007}
 .midnight .keys{bottom:var(--b);gap:8px;background:var(--base);border-radius:14px;padding:10px 15px;font-size:11px}
 .midnight kbd{font:inherit;padding:3px 6px;border-radius:5px;background:#fff2;border:1px solid #fff4}
-.midnight .result,.midnight .emote-menu{position:absolute;inset:0;background:#070e19a6;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:13px}
-.midnight .emote-grid{display:grid;grid-template-columns:repeat(2,110px);gap:9px}
-.signal-hud .midnight .emote-grid button,.signal-hud .midnight .result button{border-radius:16px;padding:13px;gap:8px;flex-direction:column;background:#111821e6}
-.midnight .emote-grid svg{width:44px;height:44px;color:var(--gold);stroke-width:3}
-.signal-hud .midnight .dismiss{grid-column:span 2}
+.midnight .result{position:absolute;inset:0;background:#070e19a6;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:13px}
+.signal-hud .midnight .result button{border-radius:16px;padding:13px;gap:8px;flex-direction:column;background:#111821e6}
 .midnight .result strong{font:italic 900 clamp(27px,6vmin,58px) system-ui;letter-spacing:-1px}
-.midnight .result small,.midnight .emote-menu small{letter-spacing:4px;color:var(--gold);font-size:11px}
+.midnight .result small{letter-spacing:4px;color:var(--gold);font-size:11px}
 .signal-hud .midnight .result button{width:210px;font-size:15px}
 .signal-hud .midnight .result .again{background:var(--gold);color:#15191e;border:none}
 .midnight .credits{color:#fff9;font-size:10px;padding:8px}
 .midnight .out{position:relative;z-index:2}
 .midnight .mission em{font-style:normal}
-.midnight:has(.emote-menu:not([hidden]),.result:not([hidden]))>:not(.topline,.emote-menu,.result),
-.midnight:has(.emote-menu:not([hidden]),.result:not([hidden])) .dance{visibility:hidden}
+.midnight:has(.result:not([hidden]))>:not(.topline,.result){visibility:hidden}
+.midnight .cross{transition:transform 80ms ease-out}
+.midnight .cross.firing:not(.confirmed){transform:translate(-50%,-50%) scale(1.24)}
+.midnight .cross.firing.tight:not(.confirmed){transform:translate(-50%,-50%) scale(.93)}
+.midnight .cross.finish:before,.midnight .cross.finish:after{box-shadow:0 -11px var(--gold),0 11px var(--gold)}
+.midnight .mission{width:max-content;background:#09101bb3;padding:6px 9px;border-radius:8px}
+.midnight .hp{background:#09101bb3;border-radius:9px;padding:5px 9px;width:max-content}
+.midnight .vitals{gap:4px}
+.midnight .speed{background:#09101bc9;padding:3px 7px;border-radius:10px}
+.midnight .stick i{background:radial-gradient(circle at 45% 32%,#fffe,#c8d4da90 70%);box-shadow:0 2px 12px #0005,inset 0 0 0 4px #ffffff30}
+.midnight .result{background:linear-gradient(#090d15aa,#090d15ee)}
+.midnight .recap{letter-spacing:2px;text-transform:uppercase;font-size:11px;margin-bottom:8px}
 @media(orientation:portrait){
  .midnight .note{top:calc(var(--t) + var(--map) + 26px);max-width:95%;text-align:center}
  .midnight.driving .note{top:calc(var(--t) + var(--map) + 56px)}
@@ -80,14 +87,13 @@ const css=`
 @media(max-height:480px){.midnight{--b:max(12px,env(safe-area-inset-bottom));--t:max(9px,env(safe-area-inset-top));--map:80px;--pad:96px;--main:68px}
 .midnight .offhand{bottom:calc(var(--b) + 104px);width:49px;height:49px}
 .signal-hud .midnight .ride{width:55px;height:55px;bottom:calc(var(--b) + 78px)}
-.midnight .emote-grid{grid-template-columns:repeat(4,92px)}.signal-hud .midnight .dismiss{grid-column:2/4}}
-@media(max-width:630px) and (orientation:landscape){.midnight .note{top:35%;font-size:11px;letter-spacing:1px}}
-@media(max-height:480px) and (max-width:540px){.midnight .emote-grid{grid-template-columns:repeat(4,72px)}.signal-hud .midnight .emote-grid button{padding:8px}}
+}
+@media(max-width:630px) and (orientation:landscape){.midnight .note{top:calc(var(--t) + 17px);left:54%;font-size:11px;letter-spacing:1px}}
 `;
 export function mountHUD(ui,blocks,rivals,pickups,cars){
  ui.innerHTML=`<style>${css}</style>
  <div class="topline"><button class="out">${icon('<path d="m15 5-7 7 7 7"/>')}Arcade</button>
- <button class="dance" aria-expanded="false" aria-label="Emotes">${icon('<circle cx="12" cy="5" r="2.5"/><path d="M3 4l4 7 9-1 4-7M12 10l1 6-7 6M13 16l6 5"/>')}</button></div>
+</div>
  <div class="vitals"><div class="hp">${icon('<path d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7Z"/>')}<div class="life"><i></i></div><b></b></div>
  <div class="mission"><b></b><span>${target}<em></em></span></div></div>
  <div class="radar"><canvas width="320" height="320"></canvas><div class="speed auto"><b></b><i>KM/H</i></div></div>
@@ -97,16 +103,10 @@ export function mountHUD(ui,blocks,rivals,pickups,cars){
  <button class="scope" aria-label="Aim" aria-pressed="false">${target}</button>
  <button class="ride">${enter}${exit}<span class="foot">Drive</span><span class="auto">Exit</span></button>
  <button class="blast" aria-label="Fire">${shoot}${brake}</button>
- <div class="keys"><kbd>WASD</kbd>Move <kbd>Drag</kbd>Look <kbd>E</kbd>Car <kbd class="foot">Q</kbd><span class="foot">Aim</span><kbd>Space</kbd><span class="foot">Fire</span><span class="auto">Brake</span><kbd class="foot">B</kbd><span class="foot">Emotes</span></div>
- <div class="emote-menu" hidden><small>EMOTES</small><div class="emote-grid">
- <button data-emote="shuffle"><svg viewBox="0 0 48 48"><circle cx="26" cy="9" r="5"/><path d="M9 12l5 10 9-4 10 3 7-7M23 18l-3 11 12 2-6 11M20 29l-6 9-9-4"/></svg>Shuffle</button>
- <button data-emote="disco"><svg viewBox="0 0 48 48"><circle cx="20" cy="10" r="5"/><path d="M8 28l5-8 9-2 8-4 7-11M22 18l3 11 12 12M25 29l-10 13"/></svg>Disco</button>
- <button data-emote="wave"><svg viewBox="0 0 48 48"><circle cx="22" cy="10" r="5"/><path d="M10 30l4-10 15-2 6 3 4-13M22 19v11l8 12M22 30l-7 12M32 7l-2 5M44 11l-1 5"/></svg>Wave</button>
- <button data-emote="spin"><svg viewBox="0 0 48 48"><circle cx="24" cy="9" r="5"/><path d="M6 10l10 8h16l9-9M24 19v9l10 12M24 28l-9 9-6-4M36 24q16 7-5 9l3-4"/></svg>Spin</button>
- <button class="dismiss">Close</button></div></div>
- <div class="result" hidden><small>MIDNIGHT RUN</small><strong></strong><button class="again">Replay</button><button class="free">Free ride</button><a class="credits" rel="noopener" target="_blank" href="./aventador-credits.txt">Aventador · BlackCube · CC BY 4.0</a></div>`;
+ <div class="keys"><kbd>WASD</kbd>Move <kbd>Drag</kbd>Look <kbd>E</kbd>Car <kbd class="foot">Q</kbd><span class="foot">Aim</span><kbd>Space</kbd><span class="foot">Fire</span><span class="auto">Brake</span></div>
+ <div class="result" hidden><small>MIDNIGHT RUN</small><strong></strong><div class="recap"></div><button class="again">Replay</button><button class="free">Free ride</button><a class="credits" rel="noopener" target="_blank" href="./aventador-credits.txt">Aventador · BlackCube · CC BY 4.0</a></div>`;
  const get=s=>ui.querySelector(s);
- const dance=get('.dance'),scope=get('.scope'),ride=get('.ride'),fire=get('.blast'),left=get('.offhand');
+ const scope=get('.scope'),ride=get('.ride'),fire=get('.blast'),left=get('.offhand');
  const hp=get('.hp'),bar=get('.life i'),value=get('.hp b'),mission=get('.mission b'),score=get('.mission span'),kills=get('.mission em'),speed=get('.speed b'),note=get('.note');
  const radar=get('canvas'),c=radar.getContext('2d'),base=document.createElement('canvas');
  base.width=base.height=320;
@@ -147,16 +147,15 @@ export function mountHUD(ui,blocks,rivals,pickups,cars){
   c.fillStyle='#ffcf6245';c.beginPath();c.moveTo(0,0);c.arc(0,0,17,-2.16,-.98);c.fill();
   c.beginPath();c.moveTo(0,-6);c.lineTo(4,4);c.lineTo(0,2.4);c.lineTo(-4,4);c.closePath();c.fillStyle='#ffcf62';c.fill();c.stroke();c.restore();
  }
- let mode,life,progress,points,mph,damage,active,zoom;
- return function update(car,p,yaw,available,emote,end,aiming,health,free,wave,count,hit,notice){
+ let mode,life,progress,points,mph,damage,zoom;
+ return function update(car,p,yaw,available,end,aiming,health,free,wave,count,hit,notice){
   const driving=!!car;
   if(mode!==driving){
    mode=driving;ui.classList.toggle('driving',driving);
    fire.setAttribute('aria-label',driving?'Brake':'Fire');
    scope.hidden=driving;
   }
-  if(dance.hidden!==(driving||end))dance.hidden=left.hidden=driving||end;
-  if(active!==!!emote){active=!!emote;dance.classList.toggle('dancing',active);dance.setAttribute('aria-label',active?'Stop':'Emotes')}
+  if(left.hidden!==(driving||end))left.hidden=driving||end;
   if(zoom!==aiming){zoom=aiming;scope.setAttribute('aria-pressed',String(zoom))}
   if(ride.hidden!==(!car&&!available))ride.hidden=!car&&!available;
   if(car){

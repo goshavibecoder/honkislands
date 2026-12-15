@@ -116,19 +116,61 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
     for(let j=start;j<start+count;j++)box.expandByPoint(vertex.fromBufferAttribute(p,ix.getX(j)));
     spans.push({box,start,count});
    }
-   clusters.set(o,spans);
+   // Keep index offsets stable for window breakage. Prune entire spatial
+   // branches outside the shot segment before testing the original triangles.
+   function split(items){
+    if(items.length===1)return items[0];
+    const box=new T.Box3();for(const span of items)box.union(span.box);
+    const size=box.getSize(vertex),axis=size.x>size.z?'x':'z';
+    items.sort((a,b)=>a.box.min[axis]+a.box.max[axis]-b.box.min[axis]-b.box.max[axis]);
+    const half=items.length>>1;
+    return {box,left:split(items.slice(0,half)),right:split(items.slice(half))};
+   }
+   if(spans.length)clusters.set(o,split(spans));
   }
+ }
+ // Group neighbouring triangles without changing the model or its materials.
+ // A dent replaces geometry, at which point native picking uses updated bounds.
+ const panels=new WeakMap(),localRay=new T.Ray(),inverse=new T.Matrix4();
+ function indexPanel(mesh){
+  const g=mesh.geometry,ix=g.index;
+  if(!ix||ix.count<1800)return;
+  if(!panels.has(g)){
+   const ranges=[];
+   for(let i=0;i<ix.count;i+=288){
+    const box=new T.Box3(),end=Math.min(i+288,ix.count);
+    for(let j=i;j<end;j++)box.expandByPoint(vertex.fromBufferAttribute(g.attributes.position,ix.getX(j)));
+    ranges.push({box,start:i,count:end-i});
+   }
+   panels.set(g,ranges);
+  }
+  mesh.raycast=panelCast;
+ }
+ function panelCast(ray,hits){
+  const g=this.geometry,ranges=panels.get(g);
+  if(!ranges)return T.Mesh.prototype.raycast.call(this,ray,hits);
+  localRay.copy(ray.ray).applyMatrix4(inverse.copy(this.matrixWorld).invert());
+  if(!localRay.intersectsBox(g.boundingBox))return;
+  const {start,count}=g.drawRange;
+  try{
+   for(const span of ranges)if(localRay.intersectsBox(span.box)){
+    g.setDrawRange(span.start,span.count);
+    T.Mesh.prototype.raycast.call(this,ray,hits);
+   }
+  }finally{g.setDrawRange(start,count)}
  }
  const identity=new T.Matrix4();
  function nearest(o,ray){
   const spans=clusters.get(o);
   if(!spans)return ray.intersectObject(o,false)[0];
   const g=o.geometry,{start,count}=g.drawRange,hits=[];
+  function visit(span){
+   if(!span.box.containsPoint(ray.ray.origin)&&(!ray.ray.intersectBox(span.box,point)||point.distanceToSquared(ray.ray.origin)>ray.far*ray.far))return;
+   if(span.left){visit(span.left);visit(span.right);return}
+   g.setDrawRange(span.start,span.count);o.raycast(ray,hits);
+  }
   try{
-   for(const span of spans)if(ray.ray.intersectsBox(span.box)){
-    g.setDrawRange(span.start,span.count);
-    o.raycast(ray,hits);
-   }
+   visit(spans);
   }finally{g.setDrawRange(start,count)}
   return hits.reduce((a,b)=>!a||b.distance<a.distance?b:a,null);
  }
@@ -161,5 +203,5 @@ export function districtPasses({scene,city,sun,renderer:r,revision}){
   restore();invalidate();saved?.dispose();stop.removeFromParent();
   stop.geometry.dispose();stop.material.dispose();
  }
- return {prepare,cull,restore,dispose,indexCity,firstSurface,get valid(){return valid}};
+ return {prepare,cull,restore,dispose,indexCity,indexPanel,firstSurface,get valid(){return valid}};
 }

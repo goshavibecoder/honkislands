@@ -140,7 +140,7 @@ export function buildTraffic({scene,cars,solids,blocked,floorY,smokeMap,audio}){
    }
    p.needsUpdate=true;
    const old=g.attributes.normal.array.slice();
-   g.computeVertexNormals();g.computeBoundingSphere();
+   g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox();
    const n=g.attributes.normal;
    for(let j=0;j<n.count;j++){
     const k=smoothstep(hypot(p.getX(j)-u,p.getY(j)-.49,p.getZ(j)-v),.53,1.34);
